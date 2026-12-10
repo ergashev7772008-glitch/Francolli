@@ -1,0 +1,117 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'customerName', 'customerPhone',
+          'city', 'address', 'paymentMethod', 'subtotal',
+          'deliveryFee', 'totalAmount', 'itemCount', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderNumber', 'customerName', 'customerPhone',
+          'city', 'address', 'deliveryLat', 'deliveryLng',
+          'paymentMethod', 'note', 'subtotal',
+          'deliveryFee', 'totalAmount', 'itemCount', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.orderNumber is string &&
+        data.orderNumber.size() >= 4 &&
+        data.orderNumber.size() <= 24 &&
+        data.orderNumber.matches('^[A-Z0-9\\-]+$') &&
+        data.customerName is string &&
+        data.customerName.size() >= 2 &&
+        data.customerName.size() <= 80 &&
+        data.customerPhone is string &&
+        data.customerPhone.size() >= 7 &&
+        data.customerPhone.size() <= 24 &&
+        data.city is string &&
+        data.city.size() >= 2 &&
+        data.city.size() <= 60 &&
+        data.address is string &&
+        data.address.size() >= 4 &&
+        data.address.size() <= 180 &&
+        (!('deliveryLat' in data) || (data.deliveryLat is number && data.deliveryLat >= -90 && data.deliveryLat <= 90)) &&
+        (!('deliveryLng' in data) || (data.deliveryLng is number && data.deliveryLng >= -180 && data.deliveryLng <= 180)) &&
+        data.paymentMethod in ['cash', 'payme', 'click', 'card'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.subtotal is number &&
+        data.subtotal >= 0 &&
+        data.subtotal <= 500000000 &&
+        data.deliveryFee is number &&
+        data.deliveryFee >= 0 &&
+        data.deliveryFee <= 5000000 &&
+        data.totalAmount is number &&
+        data.totalAmount >= 0 &&
+        data.totalAmount <= 505000000 &&
+        data.itemCount is int &&
+        data.itemCount >= 1 &&
+        data.itemCount <= 100 &&
+        data.status == 'pending' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItem(data, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'productId', 'productName',
+          'size', 'colorName', 'unitPrice', 'quantity'
+        ]) &&
+        data.keys().hasOnly([
+          'orderId', 'productId', 'productName',
+          'size', 'colorName', 'unitPrice', 'quantity'
+        ]) &&
+        data.orderId == orderId &&
+        isValidId(data.orderId) &&
+        data.productId is string &&
+        data.productId.size() >= 1 &&
+        data.productId.size() <= 64 &&
+        data.productId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.productName is string &&
+        data.productName.size() >= 2 &&
+        data.productName.size() <= 100 &&
+        data.size is string &&
+        data.size.size() >= 1 &&
+        data.size.size() <= 12 &&
+        data.colorName is string &&
+        data.colorName.size() >= 1 &&
+        data.colorName.size() <= 40 &&
+        data.unitPrice is number &&
+        data.unitPrice > 0 &&
+        data.unitPrice <= 100000000 &&
+        data.quantity is int &&
+        data.quantity >= 1 &&
+        data.quantity <= 50;
+    }
+
+    match /orders/{orderId} {
+      allow get, list, update, delete: if false;
+      allow create: if isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      match /items/{itemId} {
+        allow get, list, update, delete: if false;
+        allow create: if isValidId(orderId) &&
+          isValidId(itemId) &&
+          isValidOrderItem(incoming(), orderId) &&
+          existsAfter(/databases/$(database)/documents/orders/$(orderId));
+      }
+    }
+  }
+}

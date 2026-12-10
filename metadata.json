@@ -1,0 +1,6 @@
+{
+  "name": "JUST 2010 — Kiyim-kechak do'koni",
+  "description": "JUST! uslubidagi erkaklar va ayollar kiyim-kechak, poyabzal va aksessuarlar onlayn do'koni hamda tezkor buyurtma tizimi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
