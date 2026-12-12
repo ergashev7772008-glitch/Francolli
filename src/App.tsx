@@ -1143,15 +1143,6 @@ export default function App() {
             >
               {t.nav.cart}
             </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('admin')}
-              className={`transition-colors hover:text-white ${
-                activeView === 'admin' ? 'font-semibold text-[#FF922B]' : ''
-              }`}
-            >
-              {t.adminLink}
-            </button>
             <span>© 2026 {storeSettings.brand || t.brand}</span>
           </div>
         </div>
