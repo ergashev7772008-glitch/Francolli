@@ -154,6 +154,16 @@ export function AdminPanel({
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isNewProduct, setIsNewProduct] = useState(false);
   const [sizesInput, setSizesInput] = useState('');
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState('');
+  const [productError, setProductError] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => {
+    if (!photo) { setPhotoPreview(''); return; }
+    const url = URL.createObjectURL(photo);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
   const [savingProduct, setSavingProduct] = useState(false);
 
   const [categoryDrafts, setCategoryDrafts] = useState<CategoryCardConfig[]>(
@@ -168,12 +178,12 @@ export function AdminPanel({
     setSettingsDraft(store.settings);
   }, [store]);
 
-  const notify = (msg: string) => {
+  const notify = useCallback((msg: string) => {
     setStatusBanner(msg);
     window.setTimeout(() => {
       setStatusBanner((prev) => (prev === msg ? null : prev));
     }, 3200);
-  };
+  }, []);
 
   const checkStatus = useCallback(async (activeToken: string | null) => {
     try {
@@ -194,9 +204,11 @@ export function AdminPanel({
   }, []);
 
   const loadDashboard = useCallback(
-    async (activeToken: string) => {
+    async (activeToken: string, manual = false) => {
+      setRefreshing(true);
       try {
         const res = await fetch('/api/admin/dashboard', {
+          cache: 'no-store',
           headers: { Authorization: `Bearer ${activeToken}` },
         });
         if (res.status === 401) {
@@ -204,17 +216,22 @@ export function AdminPanel({
           setAuthMode('login');
           return;
         }
+        if (!res.ok) throw new Error();
         const data = (await res.json()) as {
           store: LiveStorePayload;
           orders: OrderRecord[];
         };
-        if (data.store) onStoreUpdate(data.store);
-        if (Array.isArray(data.orders)) setOrders(data.orders);
+        if (!Array.isArray(data.store?.products) || !Array.isArray(data.orders)) throw new Error();
+        onStoreUpdate(data.store);
+        setOrders(data.orders);
+        if (manual) notify(lang === 'ru' ? 'Данные обновлены.' : 'Ma’lumotlar yangilandi.');
       } catch {
-        // Ignore transient failure
+        notify(lang === 'ru' ? 'Не удалось обновить данные. Попробуйте ещё раз.' : 'Yangilab bo‘lmadi. Qayta urinib ko‘ring.');
+      } finally {
+        setRefreshing(false);
       }
     },
-    [onStoreUpdate]
+    [onStoreUpdate, lang, notify]
   );
 
   useEffect(() => {
@@ -264,6 +281,8 @@ export function AdminPanel({
   };
 
   const openProductEditor = (product?: Product) => {
+    setPhoto(null);
+    setProductError('');
     if (product) {
       setIsNewProduct(false);
       setEditingProduct({
@@ -287,13 +306,30 @@ export function AdminPanel({
     e.preventDefault();
     if (!editingProduct || !token) return;
     setSavingProduct(true);
+    setProductError('');
     try {
       const parsedSizes = sizesInput
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
+      let image = editingProduct.image;
+      if (photo) {
+        const upload = await fetch('/api/admin/product-images', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': photo.type },
+          body: photo,
+        });
+        if (!upload.ok) {
+          setProductError(lang === 'ru' ? 'Не удалось загрузить фото. Выберите JPG, PNG или WebP до 4 МБ.' : 'Rasm yuklanmadi. 4 MB gacha JPG, PNG yoki WebP tanlang.');
+          return;
+        }
+        const result = await upload.json();
+        if (typeof result.image !== 'string') throw new Error();
+        image = result.image;
+      }
       const payload = {
         ...editingProduct,
+        image,
         sizes: parsedSizes.length > 0 ? parsedSizes : ['M'],
       };
       const url = isNewProduct
@@ -314,7 +350,7 @@ export function AdminPanel({
         error?: string;
       };
       if (!res.ok) {
-        notify(data.error || 'Saqlashda xatolik');
+        setProductError(data.error || 'Saqlashda xatolik');
         return;
       }
       if (data.store) onStoreUpdate(data.store);
@@ -324,6 +360,8 @@ export function AdminPanel({
           ? 'Изменения подтверждены и сразу появились в магазине.'
           : 'Tasdiqlandi va do‘konda darhol yangilandi.'
       );
+    } catch {
+      setProductError(lang === 'ru' ? 'Не удалось сохранить товар. Попробуйте ещё раз.' : 'Mahsulot saqlanmadi. Qayta urinib ko‘ring.');
     } finally {
       setSavingProduct(false);
     }
@@ -601,10 +639,11 @@ export function AdminPanel({
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => void loadDashboard(token)}
+              disabled={refreshing}
+              onClick={() => void loadDashboard(token, true)}
               className="inline-flex h-10 items-center gap-1.5 border border-stone-200 bg-white px-3.5 text-xs font-medium text-stone-800 hover:border-stone-400"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className={refreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
               <span>{lang === 'ru' ? 'Обновить' : 'Yangilash'}</span>
             </button>
             <button
@@ -1363,7 +1402,7 @@ export function AdminPanel({
       {editingProduct && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-          onClick={() => setEditingProduct(null)}
+          onClick={() => { if (!savingProduct) setEditingProduct(null); }}
         >
           <div
             className="max-h-[92vh] w-full max-w-2xl overflow-y-auto bg-white p-6 shadow-2xl"
@@ -1381,7 +1420,7 @@ export function AdminPanel({
               </h2>
               <button
                 type="button"
-                onClick={() => setEditingProduct(null)}
+                onClick={() => { if (!savingProduct) setEditingProduct(null); }}
                 className="p-1.5 text-stone-500 hover:text-stone-950"
               >
                 <X className="h-5 w-5" />
@@ -1541,18 +1580,20 @@ export function AdminPanel({
                 </label>
                 <div className="mt-1 flex gap-2">
                   <select
-                    value={editingProduct.image || ''}
-                    onChange={(e) =>
-                      setEditingProduct({
-                        ...editingProduct,
-                        image: e.target.value || undefined,
-                      })
-                    }
+                    value={photo ? 'upload' : editingProduct.image || ''}
+                    onChange={(e) => {
+                      setPhoto(null);
+                      setProductError('');
+                      setEditingProduct({ ...editingProduct, image: e.target.value || undefined });
+                    }}
                     className="h-10 flex-1 border border-stone-300 bg-white px-3 text-xs"
                   >
                     <option value="">
                       Rangsiz SVG (har bir rangga moslashuvchi)
                     </option>
+                    {(photo || (editingProduct.image && !PRESET_IMAGES.some(img => img.url === editingProduct.image))) && (
+                      <option value={photo ? 'upload' : editingProduct.image}>{lang === 'ru' ? 'Фото товара' : 'Mahsulot rasmi'}</option>
+                    )}
                     {PRESET_IMAGES.map((img) => (
                       <option key={img.url} value={img.url}>
                         {img.label}
@@ -1560,6 +1601,22 @@ export function AdminPanel({
                     ))}
                   </select>
                 </div>
+                <label className="mt-3 block text-sm">
+                  {lang === 'ru' ? 'Загрузить фото (JPG, PNG, WebP до 4 МБ)' : 'Rasm yuklash (JPG, PNG, WebP, 4 MB gacha)'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" disabled={savingProduct}
+                    className="mt-1 block w-full" onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = '';
+                      if (!file) return;
+                      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
+                        setProductError(lang === 'ru' ? 'Выберите JPG, PNG или WebP до 4 МБ.' : '4 MB gacha JPG, PNG yoki WebP tanlang.');
+                        return;
+                      }
+                      setProductError('');
+                      setPhoto(file);
+                    }} />
+                </label>
+                {(photoPreview || editingProduct.image) && <img src={photoPreview || editingProduct.image} alt={lang === 'ru' ? 'Фото товара' : 'Mahsulot rasmi'} className="mt-2 h-24 w-24 object-contain" />}
               </div>
 
               {/* Color variants editor */}
@@ -1682,10 +1739,11 @@ export function AdminPanel({
                 </label>
               </div>
 
+              {productError && <p role="alert" className="text-sm text-red-700">{productError}</p>}
               <div className="flex justify-end gap-3 border-t border-stone-200 pt-4">
                 <button
                   type="button"
-                  onClick={() => setEditingProduct(null)}
+                  onClick={() => { if (!savingProduct) setEditingProduct(null); }}
                   className="h-10 border border-stone-200 px-4 text-xs font-medium text-stone-700"
                 >
                   {lang === 'ru' ? 'Отмена' : 'Bekor qilish'}

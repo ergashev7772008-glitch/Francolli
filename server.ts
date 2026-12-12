@@ -397,6 +397,37 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '512kb' }));
 
+  const photoDirectory = path.join(DATA_DIR, 'product-images');
+  app.use('/api/product-images', (_req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    next();
+  }, express.static(photoDirectory, { index: false, immutable: true, maxAge: '1y', fallthrough: false }));
+
+  app.post('/api/admin/product-images', requireAdminAuth,
+    express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '4mb' }),
+    (req, res) => {
+      const bytes = req.body;
+      let extension: string | undefined;
+      if (Buffer.isBuffer(bytes)) {
+        if (bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) extension = 'jpg';
+        if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) extension = 'png';
+        if (bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') extension = 'webp';
+      }
+      if (!extension) {
+        res.status(415).json({ error: 'JPG, PNG yoki WebP rasm tanlang.' });
+        return;
+      }
+      const name = crypto.createHash('sha256').update(bytes).digest('hex') + '.' + extension;
+      fs.mkdirSync(photoDirectory, { recursive: true });
+      const destination = path.join(photoDirectory, name);
+      if (!fs.existsSync(destination)) {
+        const temp = destination + '.' + crypto.randomUUID() + '.tmp';
+        fs.writeFileSync(temp, bytes);
+        fs.renameSync(temp, destination);
+      }
+      res.status(201).json({ image: '/api/product-images/' + name });
+    });
+
   // Public Store API
   app.get('/api/store', (_req, res) => {
     res.json(storeState);
@@ -678,7 +709,7 @@ async function startServer() {
 
   // Protected Admin Routes
   app.get('/api/admin/dashboard', requireAdminAuth, (_req, res) => {
-    res.json({
+    res.set('Cache-Control', 'private, no-store').json({
       store: storeState,
       orders: ordersList,
     });
