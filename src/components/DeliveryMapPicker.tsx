@@ -431,6 +431,18 @@ function DeliveryMapFallbackOnly({
       {geoError && (
         <p className="text-[11px] font-medium text-[#D9480F]">{geoError}</p>
       )}
+      <div className="relative h-48 w-full overflow-hidden border border-stone-200 bg-stone-100 sm:h-52">
+        <iframe
+          title={t.title}
+          className="h-full w-full border-0"
+          loading="lazy"
+          src={
+            selectedLat != null && selectedLng != null
+              ? `https://www.openstreetmap.org/export/embed.html?bbox=${selectedLng - 0.008}%2C${selectedLat - 0.006}%2C${selectedLng + 0.008}%2C${selectedLat + 0.006}&layer=mapnik&marker=${selectedLat}%2C${selectedLng}`
+              : `https://www.openstreetmap.org/export/embed.html?bbox=69.20%2C41.27%2C69.28%2C41.33&layer=mapnik`
+          }
+        />
+      </div>
       {selectedLat != null && selectedLng != null && (
         <div className="flex items-center justify-between text-[11px]">
           <span className="font-mono text-stone-800 tabular-nums">

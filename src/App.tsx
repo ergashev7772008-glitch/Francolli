@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -268,6 +268,27 @@ export default function App() {
     }
   };
 
+  const brandClickCountRef = useRef(0);
+  const brandClickTimerRef = useRef<number | null>(null);
+
+  const handleBrandSecretClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    brandClickCountRef.current += 1;
+    if (brandClickTimerRef.current !== null) {
+      window.clearTimeout(brandClickTimerRef.current);
+    }
+    if (brandClickCountRef.current >= 5) {
+      brandClickCountRef.current = 0;
+      brandClickTimerRef.current = null;
+      navigateTo('admin');
+      return;
+    }
+    brandClickTimerRef.current = window.setTimeout(() => {
+      brandClickCountRef.current = 0;
+      brandClickTimerRef.current = null;
+    }, 2000);
+  };
+
   const navigateTo = (view: PageView, category?: CategoryKey) => {
     if (category !== undefined) {
       setCategoryFilter(category);
@@ -396,7 +417,10 @@ export default function App() {
                 className="h-full w-full object-cover object-[50%_55%]"
               />
             </span>
-            <span className="font-display text-lg font-bold tracking-tight text-stone-950 transition-colors group-hover:text-[#D9480F] sm:text-xl">
+            <span
+              onClick={handleBrandSecretClick}
+              className="font-display text-lg font-bold tracking-tight text-stone-950 transition-colors group-hover:text-[#D9480F] sm:text-xl select-none"
+            >
               {storeSettings.brand || t.brand}
             </span>
           </button>
@@ -1068,7 +1092,10 @@ export default function App() {
               />
             </div>
             <div>
-              <span className="font-display text-lg font-bold tracking-tight text-white">
+              <span
+                onClick={handleBrandSecretClick}
+                className="font-display text-lg font-bold tracking-tight text-white cursor-default select-none"
+              >
                 {storeSettings.brand || t.brand}
               </span>
               <p className="mt-1.5 text-xs text-stone-400">
@@ -1179,7 +1206,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-4 border border-stone-800 bg-[#141413] px-4 py-3 text-xs text-white shadow-xl"
+          className="fixed bottom-20 right-4 left-4 z-50 flex items-center justify-between gap-4 border border-stone-800 bg-[#141413] px-4 py-3 text-xs text-white shadow-xl sm:left-auto sm:right-5 md:bottom-5"
         >
           <span>{toast.message}</span>
           <button
@@ -1201,6 +1228,54 @@ export default function App() {
           </button>
         </div>
       )}
+      {/* Mobile Bottom Navigation */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-4 border-t border-stone-200 bg-white/95 backdrop-blur-sm md:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => navigateTo('home')}
+          className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium transition-colors ${
+            activeView === 'home' ? 'text-[#D9480F]' : 'text-stone-600'
+          }`}
+        >
+          <span className="truncate">{t.brand}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigateTo('category', 'all')}
+          className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium transition-colors ${
+            activeView === 'category' ? 'text-[#D9480F]' : 'text-stone-600'
+          }`}
+        >
+          <span className="truncate">{t.nav.products}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigateTo('favorites')}
+          className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium transition-colors ${
+            activeView === 'favorites' ? 'text-[#D9480F]' : 'text-stone-600'
+          }`}
+        >
+          <span className="truncate">
+            {t.nav.favorites}
+            {favorites.length > 0 ? ` (${favorites.length})` : ''}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigateTo('cart')}
+          className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium transition-colors ${
+            activeView === 'cart' ? 'text-[#D9480F]' : 'text-stone-600'
+          }`}
+        >
+          <span className="truncate">
+            {t.nav.cart}
+            {totalBagCount > 0 ? ` (${totalBagCount})` : ''}
+          </span>
+        </button>
+      </nav>
     </div>
   );
 }

@@ -139,6 +139,7 @@ export function AdminPanel({
     'loading'
   );
   const [passcodeInput, setPasscodeInput] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
@@ -497,17 +498,39 @@ export function AdminPanel({
               <label className="block text-xs font-medium text-stone-700">
                 {lang === 'ru' ? 'Код доступа' : 'Admin kodi'}
               </label>
-              <input
-                type="password"
-                required
-                minLength={4}
-                maxLength={64}
-                autoFocus
-                value={passcodeInput}
-                onChange={(e) => setPasscodeInput(e.target.value)}
-                placeholder="••••••••"
-                className="mt-1.5 h-11 w-full border border-stone-300 px-3 font-mono text-sm text-stone-950 outline-none focus:border-stone-950"
-              />
+              <div className="relative mt-1.5">
+                <input
+                  type={showPasscode ? 'text' : 'password'}
+                  required
+                  minLength={4}
+                  maxLength={64}
+                  autoFocus
+                  value={passcodeInput}
+                  onChange={(e) => setPasscodeInput(e.target.value)}
+                  placeholder="••••••••"
+                  className="h-11 w-full border border-stone-300 px-3 pr-11 font-mono text-sm text-stone-950 outline-none focus:border-stone-950"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasscode((prev) => !prev)}
+                  aria-label={
+                    showPasscode
+                      ? lang === 'ru'
+                        ? 'Скрыть код'
+                        : 'Kodni yashirish'
+                      : lang === 'ru'
+                        ? 'Показать код'
+                        : 'Kodni ko‘rish'
+                  }
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-stone-500 transition-colors hover:text-stone-950"
+                >
+                  {showPasscode ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {authError && (
