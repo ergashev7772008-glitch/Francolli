@@ -99,8 +99,7 @@ export function FavoritesDrawer({
                 const defaultColor = product.colors[0];
                 const defaultSize =
                   selectedSizes[product.id] ||
-                  product.sizes[Math.min(1, product.sizes.length - 1)] ||
-                  product.sizes[0];
+                  '';
                 const isOutOfStock = product.inStock === false;
 
                 return (
@@ -188,7 +187,7 @@ export function FavoritesDrawer({
                       <div className="mt-3 flex items-center gap-2">
                         <button
                           type="button"
-                          disabled={isOutOfStock}
+                          disabled={isOutOfStock||!defaultSize}
                           onClick={() =>
                             onQuickAdd(product, defaultSize, defaultColor)
                           }
@@ -198,7 +197,7 @@ export function FavoritesDrawer({
                           <span>
                             {isOutOfStock
                               ? t.catalog.outOfStock
-                              : `${t.catalog.addToBagShort} (${defaultSize})`}
+                              : !defaultSize?t.catalog.sizeLabel:`${t.catalog.addToBagShort} (${defaultSize})`}
                           </span>
                         </button>
                       </div>

@@ -1,3 +1,5 @@
+import {Extra,track} from '../Atelier'
+import type {Product} from '../types'
 import { useEffect, useState } from 'react';
 import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
@@ -21,6 +23,7 @@ import { DeliveryMapPicker } from './DeliveryMapPicker';
 
 interface CartCheckoutDrawerProps {
   isOpen: boolean;
+ products:Product[];openPiece:(p:Product)=>void;pickupAddress:string;
   lang: Lang;
   storeLat: number;
   storeLon: number;
@@ -59,7 +62,7 @@ const CITIES = {
 } as const;
 
 export function CartCheckoutDrawer({
-  isOpen,
+  isOpen, products,openPiece,pickupAddress,
   lang,
   storeLat,
   storeLon,
@@ -81,6 +84,9 @@ export function CartCheckoutDrawer({
   const [deliveryLat, setDeliveryLat] = useState<number | undefined>(undefined);
   const [deliveryLng, setDeliveryLng] = useState<number | undefined>(undefined);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+ const [mode,choose]=useState('delivery')
+ const pickup=mode==='pickup', quick=mode==='quick', ru=lang==='ru'
+ useEffect(()=>{if(!isOpen){setConfirmedOrder(null);choose('delivery')}},[isOpen])
   const [note, setNote] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
@@ -109,7 +115,7 @@ export function CartCheckoutDrawer({
   const subtotal = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
   const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
   const deliveryFee =
-    subtotal === 0 || subtotal >= freeDeliveryThreshold
+      pickup || subtotal === 0 || subtotal >= freeDeliveryThreshold
       ? 0
       : standardDeliveryFee;
   const totalAmount = subtotal + deliveryFee;
@@ -126,15 +132,15 @@ export function CartCheckoutDrawer({
 
     const cleanName = customerName.trim().slice(0, 80);
     const cleanPhone = customerPhone.trim().slice(0, 24);
-    const cleanCity = city.trim().slice(0, 60);
-    const cleanAddress = address.trim().slice(0, 180);
+    const cleanCity=pickup?'Do‘kondan olib ketish':quick?'Tezkor buyurtma':city.trim().slice(0,60);
+    const cleanAddress=pickup?pickupAddress.slice(0,180):quick?'Operator manzilni aniqlaydi':address.trim().slice(0,180);
     const cleanNote = note.trim().slice(0, 240);
 
     if (cleanName.length < 2) {
       setFormError(t.cart.errors.name);
       return;
     }
-    if (cleanPhone.replace(/\D/g, '').length < 9) {
+    if (!/^(998)?\d{9}$/.test(cleanPhone.replace(/\D/g,''))) {
       setFormError(t.cart.errors.phone);
       return;
     }
@@ -155,7 +161,7 @@ export function CartCheckoutDrawer({
         customerPhone: cleanPhone,
         city: cleanCity,
         address: cleanAddress,
-        paymentMethod,
+        paymentMethod:quick?'cash':paymentMethod,
         subtotal,
         deliveryFee,
         totalAmount,
@@ -164,7 +170,7 @@ export function CartCheckoutDrawer({
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      if (deliveryLat !== undefined && deliveryLng !== undefined) {
+      if (mode==='delivery' && deliveryLat !== undefined && deliveryLng !== undefined) {
         orderPayload.deliveryLat = Number(deliveryLat.toFixed(6));
         orderPayload.deliveryLng = Number(deliveryLng.toFixed(6));
       }
@@ -201,10 +207,11 @@ export function CartCheckoutDrawer({
           customerName: cleanName,
           customerPhone: cleanPhone,
           city: cleanCity,
-          address: cleanAddress,
-          deliveryLat,
-          deliveryLng,
-          paymentMethod,
+          fulfillment:mode,
+          deliveryLat:mode==='delivery'?deliveryLat:undefined,
+          deliveryLng:mode==='delivery'?deliveryLng:undefined,
+          address:cleanAddress,
+          paymentMethod:quick?'cash':paymentMethod,
           note: cleanNote,
           items: items.map((item) => ({
             productId: item.productId,
@@ -216,16 +223,19 @@ export function CartCheckoutDrawer({
             quantity: item.quantity,
           })),
         }),
-      }).catch(() => null);
+      });
 
-      await Promise.all([batch.commit(), serverPromise]);
+      const response=await serverPromise
+      if(!response.ok||!(await response.json()).orderNumber)throw Error()
+      void batch.commit().catch(()=>console.warn('Backup unavailable'))
+      track('generate_lead',{currency:'UZS',value:totalAmount,transaction_id:orderNumber,fulfillment:mode})
       setConfirmedOrder({ orderNumber, totalAmount, itemCount });
       setNote('');
       setDeliveryLat(undefined);
       setDeliveryLng(undefined);
       onClearCart();
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `orders/${orderRef.id}`);
+      setFormError(ru?'Заказ не подтверждён. Проверьте корзину и свяжитесь с магазином.':'Buyurtma tasdiqlanmadi. Savatni tekshirib, do‘kon bilan bog‘laning.')
     } finally {
       setSubmitting(false);
     }
@@ -329,7 +339,8 @@ export function CartCheckoutDrawer({
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="border border-stone-200 bg-[#FAF9F7] px-4 py-3 text-xs text-stone-700">
+              <div className="lookTabs">{['delivery','pickup','quick'].map((m,i)=><button key={m} type="button" aria-pressed={mode===m} onClick={()=>{choose(m);setFormError(null);setPaymentMethod('cash')}}>{(ru?['Доставка','Самовывоз','Быстрый заказ']:['Yetkazish','Olib ketish','Tezkor buyurtma'])[i]}</button>)}</div>
+              {pickup?<p>{pickupAddress}</p>:<>              <div className="border border-stone-200 bg-[#FAF9F7] px-4 py-3 text-xs text-stone-700">
                 <div className="flex items-center gap-2">
                   <Truck className="h-4 w-4 shrink-0 text-[#D9480F]" />
                   {remainingForFree === 0 ? (
@@ -347,7 +358,8 @@ export function CartCheckoutDrawer({
                   )}
                 </div>
               </div>
-
+              </>}
+              {!quick&&<Extra items={items} products={products} lang={lang} remaining={pickup?0:remainingForFree} open={p=>{onClose();openPiece(p)}}/>}
               <div className="divide-y divide-stone-200 border-y border-stone-200">
                 {items.map((item) => {
                   const showPhoto = Boolean(
@@ -432,7 +444,7 @@ export function CartCheckoutDrawer({
                 className="space-y-4"
               >
                 <h3 className="font-display text-base font-semibold text-stone-950">
-                  {t.cart.deliveryHeading}
+                  {quick?(ru?'Оператор уточнит адрес и оплату':'Manzil va to‘lovni operator aniqlaydi'):pickup?(ru?'Контакты':'Aloqa ma’lumotlari'):t.cart.deliveryHeading}
                 </h3>
 
                 <div>
@@ -466,7 +478,7 @@ export function CartCheckoutDrawer({
                       className="mt-1.5 h-10 w-full border border-stone-300 px-3 font-mono text-sm text-stone-950 outline-none transition-colors focus:border-stone-950"
                     />
                   </div>
-                  <div>
+                {mode==="delivery"&&<>                  <div>
                     <label className="flex items-center gap-1.5 text-xs font-medium text-stone-700">
                       <MapPin className="h-3.5 w-3.5" />
                       <span>{t.cart.city}</span>
@@ -482,9 +494,9 @@ export function CartCheckoutDrawer({
                         </option>
                       ))}
                     </select>
-                  </div>
+                  </div></>}
                 </div>
-
+{mode==="delivery"&&<>
                 <DeliveryMapPicker
                   lang={lang}
                   storeLat={storeLat}
@@ -524,7 +536,7 @@ export function CartCheckoutDrawer({
                     className="mt-1.5 h-10 w-full border border-stone-300 px-3 text-sm text-stone-950 outline-none transition-colors focus:border-stone-950"
                   />
                 </div>
-
+                </>} {!quick&&<>
                 <div>
                   <label className="flex items-center gap-1.5 text-xs font-medium text-stone-700">
                     <CreditCard className="h-3.5 w-3.5" />
@@ -549,7 +561,7 @@ export function CartCheckoutDrawer({
                     ))}
                   </div>
                 </div>
-
+                </>}
                 <div>
                   <label className="block text-xs font-medium text-stone-700">
                     {t.cart.note}

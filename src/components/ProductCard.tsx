@@ -26,7 +26,7 @@ export function ProductCard({
     product.colors[0]
   );
   const [selectedSize, setSelectedSize] = useState<string>(
-    product.sizes[Math.min(1, product.sizes.length - 1)] || product.sizes[0]
+    ''
   );
   const [imageError, setImageError] = useState(false);
 
@@ -38,7 +38,7 @@ export function ProductCard({
     setSelectedSize((prev) => {
       if (product.sizes.includes(prev)) return prev;
       return (
-        product.sizes[Math.min(1, product.sizes.length - 1)] || product.sizes[0]
+        ''
       );
     });
     setImageError(false);
@@ -190,7 +190,7 @@ export function ProductCard({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-stone-100 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 px-5 py-4">
         <div className="min-w-0">
           <p className="font-mono text-[15px] font-semibold tabular-nums text-stone-950">
             {formatUZS(product.price, lang)}
@@ -204,7 +204,7 @@ export function ProductCard({
 
         <button
           type="button"
-          disabled={isOutOfStock}
+          disabled={isOutOfStock||!selectedSize}
           onClick={() => onQuickAdd(product, selectedSize, selectedColor)}
           className="inline-flex h-10 items-center gap-1.5 bg-stone-950 px-3.5 text-xs font-medium text-white transition-colors hover:bg-[#D9480F] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600 whitespace-nowrap shrink-0"
         >
@@ -212,7 +212,7 @@ export function ProductCard({
           <span>
             {isOutOfStock
               ? t.catalog.outOfStock
-              : `${t.catalog.addToBagShort} (${selectedSize})`}
+              : !selectedSize?t.catalog.sizeLabel:`${t.catalog.addToBagShort} (${selectedSize})`}
           </span>
         </button>
       </div>
