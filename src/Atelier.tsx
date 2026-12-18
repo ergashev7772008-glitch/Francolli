@@ -78,10 +78,15 @@ export function DetailTools({p,lang}:{p:Product,lang:Lang}){
  const e=useContext(Studio).entries[p.id]||{},ru=lang==='ru'
  const [copied,set]=useState(false)
  const url=new URL(location.pathname,location.origin);url.searchParams.set('product',p.id)
- return <div className="detailTools">{p.image&&<Fitting src={p.image} ru={ru}/>}
- <details><summary>{ru?'Как подобрать размер':'O‘lchamni qanday tanlash kerak?'}</summary>
- <p>{p.category==='footwear'?(ru?'Измерьте стопу от пятки до кончика самого длинного пальца.':'Tovondan eng uzun barmoq uchigacha o‘lchang.'):(ru?'Сравните с вещью такого же кроя. Измерьте ширину и длину на ровной поверхности.':'Sizga mos kiyimni tekis joyga yoyib, eni va uzunligini o‘lchang.')}</p>
- <p style={{whiteSpace:'pre-line'}}>{e.guide||(ru?'Уточните замеры у консультанта до заказа.':'Buyurtmadan oldin aniq o‘lchovlarni maslahatchidan so‘rang.')}</p></details>
+ return <div className="detailTools">
+ {(p.category!=='accessories'||e.guide)&&<details>
+ <summary>{ru?'Как выбрать размер?':'Qaysi o‘lcham menga mos?'}</summary>
+ {p.category!=='accessories'&&<p className="mt-2">{p.category==='footwear'
+ ?(ru?'Встаньте на лист бумаги. Измерьте расстояние от пятки до кончика самого длинного пальца в сантиметрах.':'Qog‘oz ustiga oyoq qo‘ying. Tovondan eng uzun barmoq uchigacha necha santimetr ekanini o‘lchang.')
+ :/shim|jinsi|брюк|джинс/i.test(p.nameUz+' '+p.nameRu)
+ ?(ru?'Застегните удобные брюки и разложите их на столе. Измерьте ширину пояса от края до края в сантиметрах.':'Sizga mos shimning tugmasini taqib, stolga tekis yoying. Bel qismini bir chetidan ikkinchi chetigacha santimetrda o‘lchang.')
+ :(ru?'Разложите на столе похожую вещь, которая хорошо сидит. Измерьте ширину от подмышки до подмышки в сантиметрах.':'Sizga mos shunga o‘xshash kiyimni stolga tekis yoying. Bir qo‘ltiqdan ikkinchisigacha necha santimetr ekanini o‘lchang.')}</p>}
+ <p style={{whiteSpace:'pre-line'}}>{e.guide||(ru?'Позвоните в магазин и назовите результат. Продавец подскажет размер.':'Do‘konga qo‘ng‘iroq qilib, necha santimetr chiqqanini ayting. Sotuvchi mos o‘lchamni aytadi.')}</p></details>}
  {e.photos?.split(/\s+/).filter(Boolean).map(src=><img key={src} loading="lazy" src={src} alt={name(p,lang)}/>)}
  {e.video&&<video playsInline controls preload="none" src={e.video}/>}
  {e.review&&<blockquote>“{e.review}”</blockquote>}
@@ -105,17 +110,6 @@ export function Extra({items,products,lang,open,remaining}:Props & {items:CartIt
  return p?<button type="button" className="extra" onClick={()=>open(p)}><img src={p.image} alt=""/><span>{lang==='ru'?'Дополнить образ':'Obrazni to‘ldiring'} ↗<br/>{name(p,lang)} · {formatUZS(p.price,lang)}</span></button>:null
 }
 
-function Fitting({src,ru}:{src:string,ru:boolean}){
- const [photo,put]=useState(''),[width,size]=useState(55),[x,move]=useState(50),[y,top]=useState(38),[opacity,fade]=useState(80)
- useEffect(()=>()=>{if(photo)URL.revokeObjectURL(photo)},[photo])
- return <details onToggle={ev=>{if(!ev.currentTarget.open)put('')}}>
- <summary>{ru?'Примерка по фото':'Suratda sinab ko‘rish'}</summary>
- <p>{ru?'Ручное наложение, не определяет размер. Фото остаётся на устройстве.':'Rasmni qo‘lda moslang. Bu o‘lchamni aniqlamaydi. Suratingiz qurilmada qoladi.'}</p>
- <input type="file" className="w-full my-3" accept="image/png,image/jpeg,image/webp" onChange={ev=>{const file=ev.target.files?.[0];if(file)put(URL.createObjectURL(file));ev.target.value=''}}/>
- {photo&&<><div style={{position:'relative',overflow:'hidden'}}><img src={photo} alt="" style={{margin:0}}/><img src={src} alt="" style={{position:'absolute',left:x+'%',top:y+'%',width:width+'%',transform:'translate(-50%,-50%)',mixBlendMode:'multiply',opacity:opacity/100,margin:0}}/></div>
- {[width,x,y,opacity].map((n,i)=><label key={i} style={{display:'block'}}>{(ru?['Ширина','По горизонтали','По вертикали','Видимость']:['Kengligi','Chap / o‘ng','Yuqori / past','Ko‘rinishi'])[i]}<input style={{width:'100%'}} type="range" value={n} onChange={ev=>[size,move,top,fade][i](+ev.target.value)}/></label>)}
- <button className="textLink" onClick={()=>put('')}>{ru?'Удалить фото':'Suratni o‘chirish'}</button></>}</details>
-}
 function Club({orders}:{orders:OrderRecord[]}){
  const [phone,set]=useState('')
  const key=phone.replace(/\D/g,'').slice(-9)
