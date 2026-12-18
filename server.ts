@@ -429,6 +429,31 @@ async function startServer() {
     });
 
   // Public Store API
+  const editionPath=path.join(DATA_DIR,'atelier.json')
+  let entries=readJsonFile<Record<string,Record<string,string>>>(editionPath,{})
+  app.get('/api/atelier',(_req,res)=>{
+    const tally=new Map<string,number>()
+    for(const order of ordersList) if(order.status==='delivered')
+      for(const item of order.items||[]) tally.set(item.productId,(tally.get(item.productId)||0)+item.quantity)
+    res.json({entries,top:[...tally].sort((a,b)=>b[1]-a[1]).map(([id])=>id)})
+  })
+  app.put('/api/admin/atelier',requireAdminAuth,(req,res)=>{
+    const {id,entry}=req.body||{}
+    if(!storeState.products.some(p=>p.id===id)||!entry){res.sendStatus(400);return}
+    const clean:Record<string,string>={}
+    for(const k of ['story','guide','review','photos','video']){
+      const value=String(entry[k]||'').trim()
+      if(!value)continue
+      if(value.length>(k==='photos'?7000:1000)){res.sendStatus(400);return}
+      if(k==='photos'||k==='video'){
+        const links=value.split(/\s+/)
+        if(links.length>(k==='photos'?7:1)||links.some(link=>!/^https:\/\//i.test(link)||!URL.canParse(link))){res.sendStatus(400);return}
+      }
+      clean[k]=value
+    }
+    const updated={...entries,[id]:clean}
+    writeJsonFile(editionPath,updated);entries=updated;res.json({ok:true})
+  })
   app.get('/api/store', (_req, res) => {
     res.json(storeState);
   });
@@ -521,13 +546,18 @@ async function startServer() {
       return;
     }
 
+    if(rawItems.length>50||items.some(item=>{
+      const p=storeState.products.find(p=>p.id===item.productId)
+      return !p||p.isVisible===false||p.inStock===false||!p.sizes.includes(item.size)||item.unitPrice!==p.price||!Number.isInteger(item.quantity)
+    })){res.status(409).json({error:'Refresh cart'});return}
+    const pickup=body.fulfillment==='pickup'
     const subtotal = items.reduce(
       (sum, item) => sum + item.unitPrice * item.quantity,
       0
     );
     const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
     const deliveryFee =
-      subtotal >= storeState.settings.freeDeliveryThreshold
+      pickup || subtotal >= storeState.settings.freeDeliveryThreshold
         ? 0
         : storeState.settings.standardDeliveryFee;
     const totalAmount = subtotal + deliveryFee;
@@ -538,8 +568,8 @@ async function startServer() {
       orderNumber,
       customerName,
       customerPhone,
-      city: city || storeState.settings.districtUz,
-      address,
+      city: pickup?'Do‘kondan olib ketish':city || storeState.settings.districtUz,
+      address: pickup?storeState.settings.addressUz:address,
       ...(deliveryLat !== undefined && deliveryLng !== undefined
         ? { deliveryLat, deliveryLng }
         : {}),

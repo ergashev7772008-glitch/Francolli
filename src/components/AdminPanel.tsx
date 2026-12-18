@@ -1,3 +1,4 @@
+import {Editor} from '../Atelier'
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -762,7 +763,7 @@ export function AdminPanel({
           </button>
         </div>
 
-        {/* TAB 1: ORDERS */}
+        <Editor products={store.products} token={token} orders={orders}/>
         {activeTab === 'orders' && (
           <div className="mt-6 space-y-4">
             <div className="flex flex-wrap gap-2">

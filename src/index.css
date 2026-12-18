@@ -31,3 +31,58 @@
     scroll-behavior: auto !important;
   }
 }
+
+.edition{max-width:1440px;margin:auto;padding:0 clamp(14px,3vw,48px);color:#25221e}
+.atelierCover{display:grid;grid-template-columns:1fr 1fr;background:#eee9e0;align-items:stretch}
+.atelierCover>div{padding:clamp(24px,5vw,82px);align-self:center}
+.atelierCover>div>span{font:600 11px system-ui;letter-spacing:.2em}
+.atelierCover h1,.edition h2{font:400 clamp(44px,5vw,80px)/1.03 Georgia,serif;letter-spacing:-.045em;text-wrap:balance}
+.atelierCover h1{margin:28px 0 20px}
+.atelierCover p{max-width:34ch;margin-bottom:28px}
+.plate{position:relative;min-height:420px}
+.plate img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.plate span{position:absolute;bottom:16px;left:16px;right:16px;padding:12px;background:#fffffff2;font-size:13px}
+.ink,.textLink,.next,.lookTabs button,.stories button,.plate,.pieces button,.shelf button,.extra,summary{cursor:pointer}
+.ink{background:#24231f;color:white;padding:15px 21px;font-size:14px;font-weight:600}
+.ink:hover{background:#80381c}.ink:disabled{background:#69645d;cursor:not-allowed}
+.textLink{padding:14px;text-decoration:underline;text-underline-offset:5px;font-size:14px}
+.promise{text-align:center;padding:13px;background:#352f27;color:white;font-size:13px}
+.stories{display:flex;gap:20px;overflow-x:auto;margin:24px auto;width:fit-content;max-width:100%}
+.stories button{flex:0 0 90px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stories img{width:76px;height:76px;border-radius:50%;padding:3px;border:1.5px solid #b4481c;object-fit:cover;margin:0 auto 7px}
+.story{margin:auto;width:min(420px,94vw);background:#24231f;color:white;text-align:center}
+.story::backdrop{background:#000b}
+.story video,.story img{height:65dvh;width:100%;object-fit:contain}
+.dismiss{position:absolute;right:12px;top:12px;width:42px;height:42px;background:white;color:black;font-size:24px;border-radius:50%;z-index:1}
+.next{display:block;padding:12px;width:100%;background:white;color:black}
+.edition section{margin:46px auto;scroll-margin-top:110px}
+.edition h2{font-size:clamp(34px,4vw,54px);margin-bottom:22px}
+.lookTabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
+.lookTabs button{padding:10px 13px;border:1px solid #d7d1c9;font-size:13px}
+.lookTabs button[aria-pressed=true]{color:white;background:#332d26;border-color:#332d26}
+.pieces,.shelf{display:grid;gap:clamp(10px,2vw,26px);grid-template-columns:repeat(3,minmax(0,1fr));font-size:14px}
+.shelf{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pieces>div{display:flex;flex-direction:column;justify-content:space-between}
+.pieces button,.shelf button{text-align:left;align-self:start;width:100%}
+.edition b{display:block;margin:6px 0 12px;font-weight:600}
+.pieces img,.shelf img{aspect-ratio:4/5;width:100%;object-fit:cover;background:#f3f1ed;margin-bottom:14px}
+.pieces select,.editor select,.editor textarea{width:100%;padding:12px;border:1px solid #c6bfb6;background:white;display:block}
+.lookBuy,.extra{display:flex;align-items:center;gap:16px;text-align:left}
+.lookBuy{justify-content:space-between;margin-top:20px;font-weight:600}
+.extra{font-size:13px}.extra img{width:65px;height:78px;object-fit:cover}
+.editor,.detailTools{margin:18px 0;font-size:14px;line-height:1.6}
+.editor{padding:16px;border:1px solid #ddd}.editor label,.editor p,.editor select{display:block;margin:14px 0}
+.detailTools .textLink{padding-left:0}.detailTools img,.detailTools video{width:100%;margin:8px 0}
+.detailTools summary,.editor summary{font-weight:600}
+@media(max-width:720px){
+.atelierCover{grid-template-columns:1fr}.plate{min-height:0;aspect-ratio:5/4;grid-row:1}
+.atelierCover>div{padding:22px}.atelierCover h1{margin:14px 0;font-size:40px}
+.atelierCover p{margin-bottom:14px}.atelierCover .textLink{padding-left:4px}
+.stories{gap:8px}.shelf{grid-template-columns:1fr 1fr}
+.pieces{grid-template-columns:1fr;gap:18px}
+.pieces>div{display:grid;grid-template-columns:108px 1fr;column-gap:14px;align-items:center}
+.pieces button{display:grid;grid-template-columns:108px 1fr;column-gap:14px;grid-column:1/3;grid-row:1/3}
+.pieces img{grid-row:1/4;margin:0}.pieces b{grid-column:2;margin-bottom:52px}
+.pieces select{grid-column:2;grid-row:2;align-self:end}
+.lookBuy{align-items:stretch;flex-direction:column}
+}
