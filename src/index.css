@@ -86,3 +86,23 @@
 .pieces select{grid-column:2;grid-row:2;align-self:end}
 .lookBuy{align-items:stretch;flex-direction:column}
 }
+
+@media(max-width:1199px){
+ header>div>div>button>span:first-of-type{display:none}
+ header>div>div>button>span>span{display:none}
+ header>div:first-child{gap:10px;padding-inline:12px}
+ header>div>nav{gap:14px}
+}
+@media(max-width:959px){
+ header>div>nav{display:none}
+ header>nav{display:flex}
+}
+@media(max-width:479px){
+ header>div>div>button{display:none}
+ header>div:first-child{padding-inline:10px;gap:6px}
+ header>div>button.group{gap:6px}
+ header>div>button.group .font-display{font-size:16px}
+}
+@media(max-width:359px){
+ header>div>button.group>span:first-child{display:none}
+}
