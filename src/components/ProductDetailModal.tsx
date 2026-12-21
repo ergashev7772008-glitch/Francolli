@@ -1,3 +1,4 @@
+import {DetailTools} from '../Atelier'
 import { useEffect, useState } from 'react';
 import { Heart, Minus, Plus, ShieldCheck, Truck, X } from 'lucide-react';
 import { TRANSLATIONS, type Lang } from '../i18n/translations';
@@ -38,7 +39,7 @@ export function ProductDetailModal({
   useEffect(() => {
     if (!product) return;
     setSelectedSize(
-      product.sizes[Math.min(1, product.sizes.length - 1)] || product.sizes[0]
+      ''
     );
     setSelectedColor(initialColor || product.colors[0]);
     setQuantity(1);
@@ -165,7 +166,7 @@ export function ProductDetailModal({
 
             <p className="mt-4 text-sm leading-relaxed text-stone-600">
               {description}
-            </p>
+            </p><DetailTools key={product.id} p={product} lang={lang}/>
 
             <div className="mt-6">
               <div className="flex items-center justify-between text-xs">
@@ -285,10 +286,10 @@ export function ProductDetailModal({
             </div>
           </div>
 
-          <div className="mt-6 grid grid-cols-1 gap-3 border-t border-stone-200 pt-5 sm:grid-cols-2">
+          <div className="sticky bottom-0 z-10 bg-white pb-3 mt-6 grid grid-cols-1 gap-3 border-t border-stone-200 pt-5 sm:grid-cols-2">
             <button
               type="button"
-              disabled={isOutOfStock}
+              disabled={isOutOfStock||!selectedSize}
               onClick={() => {
                 onAddToCart(product, selectedSize, activeColor, quantity, false);
                 onClose();
@@ -299,7 +300,7 @@ export function ProductDetailModal({
             </button>
             <button
               type="button"
-              disabled={isOutOfStock}
+              disabled={isOutOfStock||!selectedSize}
               onClick={() => {
                 onAddToCart(product, selectedSize, activeColor, quantity, true);
                 onClose();

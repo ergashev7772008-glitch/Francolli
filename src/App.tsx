@@ -1,3 +1,4 @@
+import {Studio,useFeed,Edition,track,Analytics} from './Atelier'
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -194,7 +195,8 @@ export default function App() {
     quantity = 1,
     openCheckoutDirectly = false
   ) => {
-    if (product.inStock === false) return;
+    if (product.inStock===false||!product.sizes.includes(size)) return;
+    track('add_to_cart',{currency:'UZS',value:product.price*quantity,items:[{item_id:product.id,quantity,price:product.price}]})
 
     const productName = lang === 'ru' ? product.nameRu : product.nameUz;
     const colorName = lang === 'ru' ? color.nameRu : color.nameUz;
@@ -344,6 +346,13 @@ export default function App() {
 
   const storeSettings = liveStore.settings;
   const totalBagCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const feed=useFeed()
+  const openPiece=(product:Product)=>{if(product.colors[0])setSelectedProduct({product,color:product.colors[0]})}
+  const requested=useRef(new URLSearchParams(location.search).get('product'))
+  useEffect(()=>{const p=visibleProducts.find(p=>p.id===requested.current);if(p&&activeView!=='admin'){requested.current=null;openPiece(p)}},[visibleProducts,activeView])
+  useEffect(()=>{if(selectedProduct)track('view_item',{currency:'UZS',value:selectedProduct.product.price,items:[{item_id:selectedProduct.product.id}]})},[selectedProduct])
+  useEffect(()=>{if(cartOpen)track('begin_checkout')},[cartOpen])
+  useEffect(()=>{document.documentElement.lang=lang},[lang])
   const cartSubtotal = cart.reduce(
     (sum, item) => sum + item.unitPrice * item.quantity,
     0
@@ -384,7 +393,7 @@ export default function App() {
     t.catalog.title;
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#141413]">
+    <Studio.Provider value={feed}><div className="flex min-h-screen flex-col bg-white text-[#141413]">
       {gmpQuotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <span>
@@ -563,10 +572,11 @@ export default function App() {
         </nav>
       </header>
 
-      <main className="flex-1">
+      <main className="flex-1">{activeView!=="admin"&&<Analytics lang={lang}/>}
         {/* HOME VIEW: Large full-presence 4 category photos + single Tashkent branch */}
         {activeView === 'home' && (
           <>
+            <Edition products={visibleProducts} lang={lang} settings={storeSettings} shop={()=>navigateTo('category','all')} open={openPiece} add={(p,s)=>handleAddToCart(p,s,p.colors[0],1,true)}/>
             <section className="bg-[#FAF9F7] py-4 sm:py-6">
               <div className="mx-auto max-w-[1440px] px-3 sm:px-6">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5">
@@ -1161,7 +1171,7 @@ export default function App() {
           selectedProduct ? favorites.includes(selectedProduct.product.id) : false
         }
         onToggleFavorite={handleToggleFavorite}
-        onClose={() => setSelectedProduct(null)}
+        onClose={()=>{setSelectedProduct(null);requested.current=null;const u=new URL(location.href);u.searchParams.delete('product');history.replaceState(null,'',u)}}
         onAddToCart={handleAddToCart}
       />
 
@@ -1180,7 +1190,7 @@ export default function App() {
         onOpenFullPage={() => navigateTo('favorites')}
       />
 
-      <CartCheckoutDrawer
+      <CartCheckoutDrawer products={visibleProducts} openPiece={openPiece} pickupAddress={lang==='ru'?storeSettings.addressRu:storeSettings.addressUz}
         isOpen={cartOpen}
         lang={lang}
         storeLat={storeSettings.lat}
@@ -1267,6 +1277,6 @@ export default function App() {
           </span>
         </button>
       </nav>
-    </div>
+    </div></Studio.Provider>
   );
 }
