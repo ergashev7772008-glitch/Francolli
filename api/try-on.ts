@@ -24,7 +24,14 @@ export default async function handler(
   if (req.method === "GET") {
     try {
       const credits = await gateway.getCredits();
-      return reply(200, Number(credits.balance) > 0 ? "ready" : "credits");
+      return reply(
+        200,
+        Number(credits.balance) > 0
+          ? "ready"
+          : Number(credits.totalUsed) === 0
+            ? "first"
+            : "credits",
+      );
     } catch (err: any) {
       const code = err?.statusCode ?? err?.cause?.statusCode;
       return reply(

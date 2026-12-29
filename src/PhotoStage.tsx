@@ -56,6 +56,10 @@ export default function PhotoStage({
       "JPG, PNG yoki WebP tanlang. Hajmi 20 MB gacha.",
       "Выберите JPG, PNG или WebP до 20 МБ.",
     ),
+    first: t(
+      "Bepul kredit birinchi mos so‘rovda faollashishi mumkin. Bepul tarifdagi modelni tanlang.",
+      "Бесплатные кредиты могут активироваться при первом запросе. Выберите модель бесплатного тарифа.",
+    ),
     credits: t(
       "Vercel AI Gateway krediti yetarli emas.",
       "Недостаточно кредитов Vercel AI Gateway.",
@@ -371,6 +375,7 @@ export default function PhotoStage({
             !agree ||
             !code.trim() ||
             busy ||
+            (paid && state === "first") ||
             ["credits", "setup", "checking"].includes(state)
           }
           onClick={run}
