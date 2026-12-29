@@ -49,7 +49,10 @@ export async function requestFit(
   });
   if (!r.ok || !r.headers.get("content-type")?.startsWith("image/")) {
     const problem = await r.json().catch(() => ({}));
-    throw Error(problem.state || "failed");
+    throw Error(
+      (problem.state || "http-" + r.status) +
+        (problem.diagnostic ? "/" + problem.diagnostic : ""),
+    );
   }
   return r.blob();
 }

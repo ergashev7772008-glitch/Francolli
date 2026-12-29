@@ -46,22 +46,48 @@ export default function MannequinAI({
       if (!controller.signal.aborted) setImage(URL.createObjectURL(blob));
     } catch (e) {
       if (controller.signal.aborted) return;
-      const reason = e instanceof Error ? e.message : "failed";
+      const message = e instanceof Error ? e.message : "failed";
+      const reason = message.split("/")[0];
+      const description: Record<string, string> = {
+        setup: t("AI xizmatiga kirish cheklangan.", "Доступ к ИИ ограничен."),
+        allowance: t(
+          "Bepul AI krediti hozir mavjud emas.",
+          "Бесплатный кредит ИИ недоступен.",
+        ),
+        unverified: t(
+          "AI kreditini tekshirib bo‘lmadi.",
+          "Не удалось проверить баланс ИИ.",
+        ),
+        reference: t(
+          "Mahsulot surati ochilmadi.",
+          "Фото товара не загрузилось.",
+        ),
+        format: t(
+          "AI surat formatini qabul qilmadi.",
+          "ИИ не принял формат фото.",
+        ),
+        empty: t("AI tasvir qaytarmadi.", "ИИ не вернул изображение."),
+        input: t("Surat ma’lumotlari mos kelmadi.", "Проверьте данные фото."),
+      };
       report(
-        reason === "credits"
-          ? t(
-              "AI limiti tugadi. 3D maneken ishlashda davom etadi.",
-              "Лимит ИИ исчерпан. 3D-манекен доступен.",
-            )
-          : reason === "busy"
+        (description[reason] ||
+          (reason === "credits"
             ? t(
-                "AI hozir band. Keyinroq urinib ko‘ring.",
-                "ИИ занят. Попробуйте позже.",
+                "AI limiti tugadi. 3D maneken ishlashda davom etadi.",
+                "Лимит ИИ исчерпан. 3D-манекен доступен.",
               )
-            : t(
-                "AI tasviri olinmadi. 3D ko‘rinishga qayting.",
-                "Не удалось получить фото. Вернитесь к 3D.",
-              ),
+            : reason === "busy"
+              ? t(
+                  "AI hozir band. Keyinroq urinib ko‘ring.",
+                  "ИИ занят. Попробуйте позже.",
+                )
+              : t(
+                  "AI tasviri olinmadi. 3D ko‘rinishga qayting.",
+                  "Не удалось получить фото. Вернитесь к 3D.",
+                ))) +
+          (/^[a-z0-9 -]+(\/[0-9]+-[a-z ]+)?$/i.test(message)
+            ? " (" + message + ")"
+            : ""),
       );
     } finally {
       if (!controller.signal.aborted) setBusy(false);

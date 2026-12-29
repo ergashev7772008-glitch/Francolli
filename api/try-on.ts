@@ -9,10 +9,11 @@ export default async function handler(
   res: ServerResponse,
 ) {
   res.setHeader("Cache-Control", "private, no-store");
+  let diagnostic = "";
   const reply = (status: number, state: string) => {
     res.statusCode = status;
     res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify({ state }));
+    res.end(JSON.stringify({ state, diagnostic: diagnostic || undefined }));
   };
   if (!["production", "preview"].includes(process.env.VERCEL_ENV || ""))
     return reply(403, "setup");
@@ -28,7 +29,7 @@ export default async function handler(
     req.headers.origin !== "https://" + req.headers.host ||
     req.headers["sec-fetch-site"] === "cross-site"
   )
-    return reply(403, "input");
+    return reply(403, "origin");
   if (
     req.method !== "POST" ||
     !req.headers["content-type"]?.startsWith("application/json")
@@ -90,14 +91,39 @@ export default async function handler(
     const response = await route(
       () => gateway.getCredits(),
       async (id) => {
-        const { image } = await generateImage({
-          model: gateway.image(id),
-          prompt: { text, images: [person, ...items.map((i) => i.photo)] },
-          n: 1,
-          maxRetries: 0,
-          abortSignal: signal,
-        });
-        return image;
+        try {
+          const { image } = await generateImage({
+            model: gateway.image(id),
+            prompt: { text, images: [person, ...items.map((i) => i.photo)] },
+            n: 1,
+            maxRetries: 0,
+            abortSignal: signal,
+          });
+          return image;
+        } catch (e: any) {
+          const code = Number(e?.statusCode ?? e?.cause?.statusCode) || 0;
+          const msg = String(e?.message || "").toLowerCase();
+          const hint = [
+            "verification",
+            "not enabled",
+            "restricted",
+            "free tier",
+            "free credits",
+            "payment",
+            "balance",
+            "auth",
+            "forbidden",
+            "blocked",
+            "region",
+            "invalid",
+            "model",
+            "no image",
+            "timeout",
+            "provider",
+          ].find((x) => msg.includes(x));
+          diagnostic = [code, hint || "gateway"].join("-");
+          throw e;
+        }
       },
       signal,
     );
@@ -108,7 +134,7 @@ export default async function handler(
       !image ||
       !["image/png", "image/jpeg", "image/webp"].includes(image.mediaType)
     )
-      return reply(502, "failed");
+      return reply(502, "empty");
     res.setHeader("Content-Type", image.mediaType);
     res.end(Buffer.from(image.uint8Array));
   } catch {

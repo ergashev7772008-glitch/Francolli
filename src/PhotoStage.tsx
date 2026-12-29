@@ -33,6 +33,10 @@ export default function PhotoStage({
       "JPG, PNG yoki WebP tanlang. Hajmi 20 MB gacha.",
       "Выберите JPG, PNG или WebP до 20 МБ.",
     ),
+    allowance: t(
+      "Bepul AI krediti hozir mavjud emas. 3D manekenni sinab ko‘ring.",
+      "Бесплатный кредит ИИ недоступен. Попробуйте 3D-манекен.",
+    ),
     credits: t(
       "AI limiti tugadi. 3D manekenni sinab ko‘ring.",
       "Примерка с ИИ временно недоступна. Попробуйте 3D-манекен.",
@@ -123,7 +127,7 @@ export default function PhotoStage({
       }
     } catch (err) {
       if (token === version.current)
-        setNotice(err instanceof Error ? err.message : "failed");
+        setNotice(err instanceof Error ? err.message.split("/")[0] : "failed");
     } finally {
       if (token === version.current) working(false);
     }

@@ -27,6 +27,13 @@ export function classify(err: any) {
     .join(" ")
     .toLowerCase();
   if (
+    /free (tier|credit)|free-tier|purchased credits|credits required/.test(
+      detail,
+    )
+  )
+    return "allowance";
+  if (code === 404 && /model/.test(detail)) return "next";
+  if (
     code === 402 ||
     /insufficient[_ ](funds|credits|balance)|credits? exhausted|billing|payment required|budget exceeded/.test(
       detail,
@@ -49,6 +56,17 @@ export function classify(err: any) {
   )
     return "busy";
   if ([429, 503].includes(code)) return "next";
+  if (
+    code === 400 &&
+    /unsupported|not supported|does not support/.test(detail) &&
+    /image|model|edit/.test(detail)
+  )
+    return "next";
+  if (code === 400) return "format";
+  if (code === 424) return "provider";
+  if (code === 500) return "service";
+  if (code === 413) return "size";
+  if (/no image/.test(detail)) return "empty";
   return "failed";
 }
 // Cooldowns are per warm Vercel function. The gateway enforces the team quota.
