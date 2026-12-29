@@ -20,16 +20,20 @@ export default async function handler(
     res.end(JSON.stringify({ state }));
   };
   if (process.env.VERCEL_ENV !== "preview") return reply(403, "preview");
-  const ready = Boolean(
-    process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,
-  );
+  // Gateway SDK also resolves Vercel's per-request OIDC context.
   if (req.method === "GET") {
-    if (!ready) return reply(200, "setup");
     try {
       const credits = await gateway.getCredits();
       return reply(200, Number(credits.balance) > 0 ? "ready" : "credits");
-    } catch {
-      return reply(200, "unverified");
+    } catch (err: any) {
+      const code = err?.statusCode ?? err?.cause?.statusCode;
+      return reply(
+        200,
+        [401, 403].includes(code) ||
+          /auth|token|credential/i.test(err?.name + " " + err?.message)
+          ? "setup"
+          : "unverified",
+      );
     }
   }
   if (
@@ -37,7 +41,7 @@ export default async function handler(
     !req.headers["content-type"]?.startsWith("application/json")
   )
     return reply(400, "input");
-  if (!ready) return reply(503, "setup");
+
   const { code, model, person, items, consent } = req.body || {};
   if (
     typeof code !== "string" ||
