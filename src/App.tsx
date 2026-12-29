@@ -1,5 +1,5 @@
 import {Studio,useFeed,Edition,track,Analytics} from './Atelier'
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -42,7 +42,9 @@ const LANG_STORAGE_KEY = 'francolli_lang_v1';
 
 type PageView = 'home' | 'category' | 'favorites' | 'cart' | 'admin';
 
+const Room = lazy(()=>import('./Room'))
 export default function App() {
+  const [room, setRoom] = useState(false)
   const [lang, setLang] = useState<Lang>(() => {
     try {
       const saved = localStorage.getItem(LANG_STORAGE_KEY);
@@ -571,6 +573,12 @@ export default function App() {
           </button>
         </nav>
       </header>
+      {activeView !== 'admin' && <button className="block w-full bg-stone-900 py-3 text-sm text-white" onClick={()=>setRoom(true)}>
+        {lang==='ru'?'Примерочная':'Kiyinish xonasi'} · 3D ↗
+      </button>}
+      {room && <Suspense fallback={<button className="fixed inset-0 z-50 bg-white" onClick={()=>setRoom(false)}>… ×</button>}>
+        <Room lang={lang} products={visibleProducts} close={()=>setRoom(false)} add={handleAddToCart} cart={()=>setCartOpen(true)}/>
+      </Suspense>}
 
       <main className="flex-1">{activeView!=="admin"&&<Analytics lang={lang}/>}
         {/* HOME VIEW: Large full-presence 4 category photos + single Tashkent branch */}
