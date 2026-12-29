@@ -21,11 +21,25 @@ export function classify(err: any) {
   const detail = [
     err?.type,
     err?.message,
+    err?.responseBody,
     err?.cause?.message,
     err?.cause?.responseBody,
   ]
     .join(" ")
     .toLowerCase();
+  if (
+    /safety|moderation|prohibited|content.?filter|policy|blocked|refusal|nsfw|sensitive content/.test(
+      detail,
+    )
+  )
+    return "safety";
+  if (
+    /fetch failed|econnreset|etimedout/.test(detail) ||
+    [502, 504].includes(code) ||
+    err?.name === "TimeoutError" ||
+    err?.name === "AbortError"
+  )
+    return "service";
   if (
     /free (tier|credit)|free-tier|purchased credits|credits required/.test(
       detail,
@@ -45,12 +59,9 @@ export function classify(err: any) {
     /authentication|invalid api key|credential/.test(detail)
   )
     return "setup";
+
   if (
-    /safety|moderation|prohibited|content.?filter|policy|blocked/.test(detail)
-  )
-    return "failed";
-  if (
-    /team.?wide|account.?wide|global.?limit|monthly quota|daily quota/.test(
+    /team.?wide|account.?wide|global.?limit|monthly quota|daily quota|quota.?exceeded|quota exhausted|neurons limit|exceeded.*(limit|quota)/.test(
       detail,
     )
   )

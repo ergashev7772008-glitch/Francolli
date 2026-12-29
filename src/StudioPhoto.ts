@@ -36,7 +36,10 @@ export function studioPhoto(url: string) {
         if (r <= l || b <= t) throw Error("No subject");
         if (url.includes("cream_vest_set")) b = t + Math.floor((b - t) * 0.69);
         const crop = ctx.getImageData(l, t, r - l + 1, b - t + 1);
-        if (url.includes("/assets/studio/")) {
+        const studioWhite = [0, w - 1, w * (h - 1), w * h - 1].every(
+          (i) => Math.min(data[4 * i], data[4 * i + 1], data[4 * i + 2]) > 239,
+        );
+        if (studioWhite || url.includes("/assets/studio/")) {
           for (let n = 0; n < crop.data.length; n += 4) {
             const white = Math.min(
               crop.data[n],
@@ -58,6 +61,9 @@ export function studioPhoto(url: string) {
   });
   if (photos.size >= 32) photos.delete(photos.keys().next().value!);
   photos.set(url, task);
+  task.catch(() => {
+    if (photos.get(url) === task) photos.delete(url);
+  });
   return task;
 }
 // Extend the fabric at cut edges into the unphotographed seams.

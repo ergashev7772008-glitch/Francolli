@@ -871,3 +871,141 @@
     left: -18px;
   }
 }
+.aiStage .intro {
+  max-width: 390px;
+  padding: 36px 22px;
+  border: 1px solid #8d72563b;
+  background: #fffcf769;
+}
+.aiStage .intro h3 {
+  letter-spacing: -0.025em;
+}
+.aiStage .photoOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 6px;
+}
+.aiStage .photoOptions button,
+.cameraActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid #302721;
+}
+.aiStage .photoOptions button:last-child {
+  color: #302721;
+  background: transparent;
+}
+.aiStage .photoOptions button svg {
+  display: block;
+}
+.aiStage .photoOptions button:hover {
+  background: #594737;
+  color: #fffcf7;
+}
+.aiStage .photoArea video {
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+}
+.cameraActions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin: 12px 0;
+}
+.cameraActions button {
+  border: 0;
+  padding: 0 6px;
+}
+.cameraActions .shutter {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: #28221c;
+  color: white;
+  outline: 1px solid #28221c;
+  outline-offset: 3px;
+}
+.cameraActions button[aria-pressed="true"],
+.cameraProblem button {
+  background: #fff9;
+  color: #683f20;
+}
+.cameraProblem {
+  text-align: center;
+  max-width: 310px;
+}
+.cameraProblem button {
+  margin: 12px auto;
+}
+.photoArea .timer {
+  font: 56px Georgia;
+  width: 90px;
+  text-align: center;
+  border-radius: 50%;
+}
+.aiSettings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 14px;
+  padding: 3px 0;
+}
+.aiSettings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 36px;
+}
+.aiSettings input {
+  width: 17px;
+  height: 17px;
+  accent-color: #523d2a;
+}
+.aiSettings p {
+  line-height: 1.4;
+}
+@media (max-width: 740px), (max-height: 690px) {
+  .aiStage .intro {
+    gap: 7px;
+    padding: 12px;
+    max-width: 350px;
+  }
+  .aiStage .intro > svg {
+    display: none;
+  }
+  .aiStage .photoOptions button {
+    font-size: 13px;
+    padding: 0 10px;
+  }
+  .aiStage .aiPrivacy {
+    padding-top: 1px;
+    font-size: 11px;
+  }
+  .aiSettings label {
+    font-size: 12px;
+  }
+  .cameraActions {
+    gap: 10px;
+  }
+}
+@media (max-width: 355px) {
+  .aiStage .photoOptions button {
+    padding: 0 7px;
+  }
+  .aiStage .photoOptions button svg {
+    display: none;
+  }
+  .aiStage .photoTools > * {
+    padding: 0;
+    min-width: 38px;
+    width: auto;
+  }
+}

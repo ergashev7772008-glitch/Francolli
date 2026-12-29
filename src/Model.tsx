@@ -267,6 +267,7 @@ export default function Model({
   height,
   weight,
   photos,
+  cloud,
   tints,
   style,
   ru,
@@ -274,6 +275,7 @@ export default function Model({
   colors: string[];
   height: number;
   weight?: number;
+  cloud: boolean;
   photos: (string | undefined)[];
   tints: (string | undefined)[];
   style: string;
@@ -281,7 +283,7 @@ export default function Model({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const api = useRef<{
-    capture: () => string;
+    capture: (front: boolean) => string;
     paint: (g: T.BufferGeometry, maps: (T.Texture | null)[]) => void;
     resize: (h: number, w: number | undefined, zoom: boolean) => void;
     turn: (n: number) => void;
@@ -370,7 +372,7 @@ export default function Model({
     });
     observer.observe(el);
     api.current = {
-      capture() {
+      capture(front) {
         if (!mesh.geometry.boundingBox) throw Error("loading");
         // Render a clean full-body frame at the selected angle, even when zoomed.
         const size = renderer.getSize(new T.Vector2());
@@ -387,12 +389,15 @@ export default function Model({
         camera.right = frame / 3;
         camera.left = -frame / 3;
         camera.updateProjectionMatrix();
+        const angle = mesh.rotation.y;
         try {
+          if (front) mesh.rotation.y = 0;
           renderer.setSize(800 / ratio, 1200 / ratio, false);
           renderer.setClearColor(0xeee9e2, 1);
           renderer.render(scene, camera);
           return el.toDataURL("image/jpeg", 0.94);
         } finally {
+          mesh.rotation.y = angle;
           renderer.setClearColor(0, 0);
           renderer.setSize(size.x, size.y, false);
           request();
@@ -476,6 +481,8 @@ export default function Model({
   }, [height, weight, zoom]);
   const [top, pants, shoes] = photos;
   const [ta, tb, tc] = tints;
+  const outfitKey = JSON.stringify([colors, photos, tints, style]);
+  const [painted, ready] = useState("");
   useEffect(() => {
     let active = true;
     const prepare = async (url: string | undefined, index: number) => {
@@ -496,11 +503,12 @@ export default function Model({
         return texture;
       });
       api.current.paint(outfit(a, b, c, style, maps), maps);
+      ready(outfitKey);
     });
     return () => {
       active = false;
     };
-  }, [a, b, c, style, top, pants, shoes, ta, tb, tc]);
+  }, [a, b, c, style, top, pants, shoes, ta, tb, tc, outfitKey]);
   return failed ? (
     <p>
       {ru
@@ -511,11 +519,14 @@ export default function Model({
     <>
       {photos.some(Boolean) && (
         <MannequinAI
-          key={JSON.stringify([height, weight, photos, colors])}
+          key={JSON.stringify([height, weight, outfitKey, cloud])}
+          cloud={cloud}
+          ready={painted === outfitKey}
+          tints={tints}
           ru={ru}
           photos={photos}
           colors={colors}
-          capture={() => api.current?.capture()}
+          capture={(front) => api.current?.capture(front)}
         />
       )}
       <canvas ref={canvas} aria-label={ru ? "Манекен" : "Maneken"} />

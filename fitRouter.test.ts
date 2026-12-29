@@ -85,3 +85,155 @@ test("Missing balance never sends a photo", async () => {
   assert.equal(r.state, "unverified");
   assert.equal(calls, 0);
 });
+
+import {
+  cloudflare,
+  freeEditors,
+  openRouter,
+  tryProviders,
+  type Outfit,
+} from "./src/fitProviders.js";
+const success = {
+  state: "done",
+  output: {
+    mediaType: "image/jpeg",
+    uint8Array: new Uint8Array([255, 216, 255]),
+  },
+};
+const sample: Outfit = {
+  source: "mannequin",
+  person: "data:image/jpeg;base64,/9j/",
+  items: [0, 1, 2].map((slot) => ({
+    slot,
+    photo: "data:image/jpeg;base64,/9j/",
+    color: "#123456",
+  })),
+};
+test("Independent allowances advance once, including when a team is out of credit", async () => {
+  let calls = 0;
+  const result = await tryProviders(
+    [
+      async () => {
+        calls++;
+        throw { statusCode: 429 };
+      },
+      async () => {
+        calls++;
+        return { state: "credits" };
+      },
+      async () => {
+        calls++;
+        return success;
+      },
+      async () => {
+        calls++;
+        return success;
+      },
+    ],
+    signal,
+  );
+  assert.equal(result, success);
+  assert.equal(calls, 3);
+});
+test("Safety overrides HTTP codes, credit errors and provider switching", async () => {
+  let calls = 0;
+  for (const code of [403, 402, 429, 503]) {
+    const result = await tryProviders(
+      [
+        async () => {
+          throw { statusCode: code, message: "blocked by content policy" };
+        },
+        async () => {
+          calls++;
+          return success;
+        },
+      ],
+      signal,
+    );
+    assert.equal(result.state, "safety");
+  }
+  assert.equal(calls, 0);
+});
+test("Cancellation prevents starting new providers", async () => {
+  const ac = new AbortController();
+  let calls = 0;
+  await tryProviders(
+    [
+      async () => {
+        ac.abort();
+        return { state: "busy" };
+      },
+      async () => {
+        calls++;
+        return success;
+      },
+    ],
+    ac.signal,
+  );
+  assert.equal(calls, 0);
+});
+const editor = {
+  id: "test/edit:free",
+  architecture: {
+    input_modalities: ["text", "image"],
+    output_modalities: ["image", "text"],
+  },
+  pricing: { prompt: "0", completion: "0" },
+};
+test("OpenRouter requires free image editing, never paid or text-only substitutes", () => {
+  assert.deepEqual(
+    freeEditors([
+      editor,
+      { ...editor, id: "paid" },
+      { ...editor, pricing: { image: "0.01" } },
+      {
+        ...editor,
+        architecture: {
+          input_modalities: ["text"],
+          output_modalities: ["image"],
+        },
+      },
+      null,
+    ]),
+    [editor.id],
+  );
+});
+test("Multi-reference editing goes to the next configured provider on quota", async (context) => {
+  const requests: string[] = [];
+  context.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, opts: RequestInit) => {
+      requests.push(url);
+      if (url.startsWith("https://api.cloudflare.com/")) {
+        const form = opts.body as FormData;
+        for (let i = 0; i < 4; i++)
+          assert.equal(
+            (form.get("input_image_" + i) as Blob).type,
+            "image/jpeg",
+          );
+        assert.match(String(form.get("prompt")), /Image 3: footwear/);
+        return Response.json(
+          { errors: [{ message: "daily quota" }] },
+          { status: 429 },
+        );
+      }
+      if (url.endsWith("/models")) return Response.json({ data: [editor] });
+      const input = JSON.parse(opts.body as string);
+      assert.equal(input.model, editor.id);
+      assert.equal(input.messages[0].content.length, 5);
+      assert.equal(input.provider.data_collection, "deny");
+      return Response.json({
+        choices: [
+          { message: { images: [{ image_url: { url: sample.person } }] } },
+        ],
+      });
+    },
+  );
+  const result = await tryProviders(
+    [cloudflare(sample, "id", "token"), openRouter(sample, "key")],
+    signal,
+  );
+  assert.equal(requests.length, 3);
+  assert.equal(result.output?.mediaType, "image/jpeg");
+});

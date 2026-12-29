@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   ShoppingBag,
+  Shirt,
   Trash2,
 } from 'lucide-react';
 import { AdminPanel, type LiveStorePayload } from './components/AdminPanel';
@@ -41,9 +42,15 @@ const LANG_STORAGE_KEY = 'francolli_lang_v1';
 
 type PageView = 'home' | 'category' | 'favorites' | 'cart' | 'admin';
 
-const Room = lazy(()=>import('./Room'))
+const Room = lazy(() => import('./Room'));
 export default function App() {
-  const [room, setRoom] = useState(() => location.hash === "#try-on")
+  const [room, setRoom] = useState(() => location.hash === '#try-on');
+  function closeRoom() {
+    setRoom(false);
+    if (location.hash === '#try-on') {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }
   const [lang, setLang] = useState<Lang>(() => {
     try {
       const saved = localStorage.getItem(LANG_STORAGE_KEY);
@@ -150,6 +157,7 @@ export default function App() {
 
   useEffect(() => {
     const handleHashChange = () => {
+      setRoom(location.hash === '#try-on');
       if (window.location.hash === '#admin') {
         setActiveView('admin');
       }
@@ -405,11 +413,11 @@ export default function App() {
       )}
       {/* Top Bar Contract: Brand — Department Nav Links — 3D Language Toggle + Bag CTA */}
       <header className="sticky top-0 z-40 border-b border-stone-200 bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4 px-4 py-3 sm:gap-8 sm:px-8">
+        <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-2 px-2 py-3 sm:gap-3 sm:px-4 xl:gap-8 xl:px-8">
           <button
             type="button"
             onClick={() => navigateTo('home')}
-            className="group flex items-center gap-2.5 text-left whitespace-nowrap shrink-0"
+            className="group flex items-center gap-2.5 max-[470px]:flex-col max-[470px]:gap-0 text-left whitespace-nowrap shrink-0"
           >
             <span className="h-9 w-12 shrink-0 overflow-hidden border border-stone-200 bg-[#0D0D0D]">
               <img
@@ -421,13 +429,13 @@ export default function App() {
             </span>
             <span
               onClick={handleBrandSecretClick}
-              className="font-display text-lg font-bold tracking-tight text-stone-950 transition-colors group-hover:text-[#D9480F] sm:text-xl select-none"
+              className="font-display text-lg font-bold tracking-tight text-stone-950 transition-colors group-hover:text-[#D9480F] max-[470px]:text-[9px] max-[470px]:leading-tight sm:text-xl select-none"
             >
               {storeSettings.brand || t.brand}
             </span>
           </button>
 
-          <nav className="hidden items-center gap-7 text-sm font-medium text-stone-600 md:flex">
+          <nav className="hidden items-center gap-4 text-sm font-medium text-stone-600 xl:gap-6 lg:flex">
             <button
               type="button"
               onClick={() => navigateTo('category', 'all')}
@@ -471,9 +479,15 @@ export default function App() {
                 </span>
               )}
             </button>
+            {activeView !== 'admin' && (
+              <a href="#try-on" className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-[#ab3b11] hover:underline">
+                <Shirt className="hidden h-4 w-4 sm:inline" aria-hidden />
+                {lang === 'ru' ? 'Примерочная' : 'Kiyinish xonasi'}
+              </a>
+            )}
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 max-[355px]:gap-1 max-[355px]:[&>button]:px-1.5 max-[355px]:[&>a]:px-1.5">
             <a
               href={storeSettings.telHref}
               aria-label={t.callLabel}
@@ -500,9 +514,9 @@ export default function App() {
                     : 'text-stone-700'
                 }`}
               />
-              <span className="hidden sm:inline">{t.favoritesBtn}</span>
+              <span className="hidden sm:inline lg:max-xl:hidden">{t.favoritesBtn}</span>
               <span className="font-mono tabular-nums">
-                <span className="hidden sm:inline">· </span>
+                <span className="hidden sm:inline lg:max-xl:hidden">· </span>
                 {favorites.length}
               </span>
             </button>
@@ -514,9 +528,9 @@ export default function App() {
               className="inline-flex h-10 items-center gap-1.5 bg-[#141413] px-3 text-xs font-medium text-white transition-colors hover:bg-[#D9480F] sm:px-4 whitespace-nowrap shrink-0"
             >
               <ShoppingBag className="h-4 w-4" />
-              <span className="hidden sm:inline">{t.bag}</span>
+              <span className="hidden sm:inline lg:max-xl:hidden">{t.bag}</span>
               <span className="font-mono tabular-nums">
-                <span className="hidden sm:inline">· </span>
+                <span className="hidden sm:inline lg:max-xl:hidden">· </span>
                 {totalBagCount}
               </span>
             </button>
@@ -524,7 +538,7 @@ export default function App() {
         </div>
 
         {/* Mobile department links */}
-        <nav className="flex items-center justify-around border-t border-stone-100 px-4 py-2 text-xs font-medium text-stone-600 md:hidden">
+        <nav className="flex items-center justify-around border-t border-stone-100 px-1 py-2 text-xs font-medium text-stone-600 lg:hidden max-[355px]:text-[11px]">
           <button
             type="button"
             onClick={() => navigateTo('category', 'all')}
@@ -562,14 +576,19 @@ export default function App() {
               </span>
             )}
           </button>
+          {activeView !== 'admin' && (
+            <a href="#try-on" className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-[#ab3b11] hover:underline">
+              <Shirt className="hidden h-4 w-4 sm:inline" aria-hidden />
+              {lang === 'ru' ? 'Примерочная' : 'Kiyinish xonasi'}
+            </a>
+          )}
         </nav>
       </header>
-      {activeView !== 'admin' && <button className="block w-full bg-stone-900 py-3 text-sm text-white" onClick={()=>setRoom(true)}>
-        {lang==='ru'?'Примерочная':'Kiyinish xonasi'} · {lang==="ru"?"Фото":"Surat"} ↗
-      </button>}
-      {room && <Suspense fallback={<button className="fixed inset-0 z-50 bg-white" onClick={()=>setRoom(false)}>… ×</button>}>
-        <Room lang={lang} products={visibleProducts} close={()=>setRoom(false)} add={handleAddToCart} cart={()=>setCartOpen(true)}/>
-      </Suspense>}
+      {room && (
+        <Suspense fallback={<button className="fixed inset-0 z-50 bg-white" onClick={closeRoom}>… ×</button>}>
+          <Room lang={lang} products={visibleProducts} close={closeRoom} add={handleAddToCart} cart={() => setCartOpen(true)} />
+        </Suspense>
+      )}
 
       <main className="flex-1">
         {/* HOME VIEW: Large full-presence 4 category photos + single Tashkent branch */}

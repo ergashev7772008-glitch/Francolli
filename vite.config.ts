@@ -6,6 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    worker: {format: 'es' as const},
     plugins: [
       react(),
       tailwindcss(),

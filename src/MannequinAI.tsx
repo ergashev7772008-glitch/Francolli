@@ -1,17 +1,24 @@
 import { useEffect, useState, useRef } from "react";
-import { requestFit } from "./fitClient";
+import { requestFit, methodLabel, fitProblem, type Method } from "./fitClient";
 export default function MannequinAI({
   ru,
   photos,
   colors,
+  tints,
+  cloud,
+  ready,
   capture,
 }: {
   ru: boolean;
   photos: (string | undefined)[];
   colors: string[];
-  capture: () => string | undefined;
+  tints: (string | undefined)[];
+  cloud: boolean;
+  ready: boolean;
+  capture: (front: boolean) => string | undefined;
 }) {
   const [image, setImage] = useState(""),
+    [method, setMethod] = useState<Method>("device"),
     [busy, setBusy] = useState(false),
     [error, report] = useState("");
   const ref = useRef<AbortController | null>(null);
@@ -30,82 +37,51 @@ export default function MannequinAI({
     setImage("");
   }
   async function run() {
-    if (busy) return;
+    if (busy || !ready) return;
     const controller = (ref.current = new AbortController());
     setBusy(true);
     try {
-      const frame = capture();
+      const frame = capture(!cloud);
       if (!frame) throw Error("loading");
-      const blob = await requestFit(
-        frame,
-        photos,
-        colors,
-        "mannequin",
-        controller.signal,
+      const { blob, method } = await requestFit(
+        {
+          person: frame,
+          urls: photos,
+          colors,
+          tints,
+          source: "mannequin",
+          signal: controller.signal,
+        },
+        cloud,
+        cloud ? () => capture(true) : undefined,
       );
-      if (!controller.signal.aborted) setImage(URL.createObjectURL(blob));
+      if (!controller.signal.aborted) {
+        setImage(URL.createObjectURL(blob));
+        setMethod(method);
+      }
     } catch (e) {
-      if (controller.signal.aborted) return;
-      const message = e instanceof Error ? e.message : "failed";
-      const reason = message.split("/")[0];
-      const description: Record<string, string> = {
-        setup: t("AI xizmatiga kirish cheklangan.", "Доступ к ИИ ограничен."),
-        allowance: t(
-          "Bepul AI krediti hozir mavjud emas.",
-          "Бесплатный кредит ИИ недоступен.",
-        ),
-        unverified: t(
-          "AI kreditini tekshirib bo‘lmadi.",
-          "Не удалось проверить баланс ИИ.",
-        ),
-        reference: t(
-          "Mahsulot surati ochilmadi.",
-          "Фото товара не загрузилось.",
-        ),
-        format: t(
-          "AI surat formatini qabul qilmadi.",
-          "ИИ не принял формат фото.",
-        ),
-        empty: t("AI tasvir qaytarmadi.", "ИИ не вернул изображение."),
-        input: t("Surat ma’lumotlari mos kelmadi.", "Проверьте данные фото."),
-      };
-      report(
-        (description[reason] ||
-          (reason === "credits"
-            ? t(
-                "AI limiti tugadi. 3D maneken ishlashda davom etadi.",
-                "Лимит ИИ исчерпан. 3D-манекен доступен.",
-              )
-            : reason === "busy"
-              ? t(
-                  "AI hozir band. Keyinroq urinib ko‘ring.",
-                  "ИИ занят. Попробуйте позже.",
-                )
-              : t(
-                  "AI tasviri olinmadi. 3D ko‘rinishga qayting.",
-                  "Не удалось получить фото. Вернитесь к 3D.",
-                ))) +
-          (/^[a-z0-9 -]+(\/[0-9]+-[a-z ]+)?$/i.test(message)
-            ? " (" + message + ")"
-            : ""),
-      );
+      if (!controller.signal.aborted)
+        report(fitProblem(e instanceof Error ? e.message : "failed", ru));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
   }
   if (!busy && !image && !error)
     return (
-      <button className="renderFit" onClick={run}>
-        {t("AI tasvir", "Фото с ИИ")}
+      <button className="renderFit" disabled={!ready} onClick={run}>
+        {ready ? t("AI tasvir", "Фото с ИИ") : t("Yuklanmoqda…", "Загрузка…")}
       </button>
     );
   return (
     <div className="renderSheet">
       {image ? (
-        <img
-          src={image}
-          alt={t("Manekenning AI tasviri", "Фото манекена с ИИ")}
-        />
+        <>
+          <img
+            src={image}
+            alt={t("Manekenning AI tasviri", "Фото манекена с ИИ")}
+          />
+          <p role="status">{methodLabel(method, ru)}</p>
+        </>
       ) : (
         <p role="status">
           {error ||

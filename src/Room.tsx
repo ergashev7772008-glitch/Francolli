@@ -1,3 +1,4 @@
+import { releasePose } from "./pose";
 import PhotoStage from "./PhotoStage";
 import { studioPhoto } from "./StudioPhoto";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
@@ -157,12 +158,43 @@ export default function Room({
   }
   const photoDialog = useRef<HTMLDialogElement>(null);
   const [personal, mode] = useState(true);
+  const [person, setPerson] = useState("");
+  const [cloud, setCloud] = useState(false);
   const [height, setHeight] = useState("");
   const [weight, setWeight] = useState("");
   const validHeight = +height >= 80 && +height <= 250;
   const validWeight = +weight >= 15 && +weight <= 350;
   const last = useRef(0);
   const [picks, set] = useState<Record<number, Pick>>({});
+  const firstDisplay = useRef(true);
+  function changeMode(next: boolean) {
+    if (next === personal) return;
+    if (
+      !next &&
+      firstDisplay.current &&
+      !Object.keys(picks).length &&
+      !person
+    ) {
+      const initial: Record<number, Pick> = {};
+      [
+        "francolli-taupe-knit-blazer",
+        "francolli-brown-wool-trousers",
+        "francolli-black-oxford-shoes",
+      ].forEach((id, index) => {
+        const p = list.find((p) => p.id === id && slot(p) === index);
+        if (p)
+          initial[index] = {
+            id,
+            color: 0,
+            size: p.sizes.length === 1 ? p.sizes[0] : "",
+          };
+      });
+      set(initial);
+    }
+    firstDisplay.current = false;
+    setCloud(false);
+    mode(next);
+  }
   const items = labels.map((_, j) =>
     list.find((p) => p.id === picks[j]?.id && slot(p) === j),
   );
@@ -173,6 +205,10 @@ export default function Room({
   const colors = items.map(
     (p, j) =>
       p?.colors[picks[j].color]?.hex || ["#eee7dd", "#68645e", "#393632"][j],
+  );
+  const urls = items.map((p, j) => photo(p, picks[j]?.color) || p?.image);
+  const tints = items.map((p, j) =>
+    p && !photo(p, picks[j]?.color) ? colors[j] : undefined,
   );
   const total = items.reduce((n, p) => n + (p?.price || 0), 0);
   const missing = items.findIndex(
@@ -186,6 +222,7 @@ export default function Room({
     document.body.style.overflow = "hidden";
     el.showModal();
     return () => {
+      releasePose();
       el.close();
       document.body.style.overflow = old;
     };
@@ -232,7 +269,11 @@ export default function Room({
         <PhotoStage
           ru={ru}
           colors={colors}
-          urls={items.map((p, j) => photo(p, picks[j]?.color) || p?.image)}
+          urls={urls}
+          tints={tints}
+          cloud={cloud}
+          person={person}
+          setPerson={setPerson}
         />
       ) : (
         <div className="studio">
@@ -250,12 +291,9 @@ export default function Room({
             <Model
               height={validHeight ? +height : 177}
               weight={validWeight ? +weight : undefined}
-              photos={items.map(
-                (p, j) => photo(p, picks[j]?.color) || p?.image,
-              )}
-              tints={items.map((p, j) =>
-                p && !photo(p, picks[j]?.color) ? colors[j] : undefined,
-              )}
+              photos={urls}
+              tints={tints}
+              cloud={cloud}
               colors={colors}
               style={items[0]?.nameUz || ""}
               ru={ru}
@@ -265,18 +303,18 @@ export default function Room({
       )}
       <section>
         <div className="photoMode">
-          <button aria-pressed={personal} onClick={() => mode(true)}>
+          <button aria-pressed={personal} onClick={() => changeMode(true)}>
             {ru ? "Моё фото" : "Mening suratim"}
           </button>
-          <button aria-pressed={!personal} onClick={() => mode(false)}>
+          <button aria-pressed={!personal} onClick={() => changeMode(false)}>
             {ru ? "Манекен 3D" : "3D maneken"}
           </button>
         </div>
         {personal ? (
           <p>
             {ru
-              ? "Выберите вещи и нажмите «Примерить с ИИ»."
-              : "Kiyim tanlang va «AI bilan kiyib ko‘rish» tugmasini bosing."}
+              ? "Выберите по одной вещи из каждой нужной категории."
+              : "Har bir bo‘limdan bittadan kiyim tanlashingiz mumkin."}
           </p>
         ) : (
           <>
@@ -323,6 +361,27 @@ export default function Room({
                 : "Bo‘y va vazn manekenni o‘zgartiradi. Kiyimning turishi taxminiy."}
             </p>
           </>
+        )}
+        {(!personal || person) && (
+          <div className="aiSettings">
+            <label>
+              <input
+                type="checkbox"
+                checked={cloud}
+                onChange={(e) => setCloud(e.target.checked)}
+              />
+              {ru ? "Попробовать облачный ИИ" : "Bulutli AI’ni sinash"}
+            </label>
+            <p>
+              {cloud
+                ? ru
+                  ? "При запуске фото передаются на сервер и могут обрабатываться Cloudflare, OpenRouter и Vercel AI Gateway. При исчерпании лимита примерка продолжится на устройстве."
+                  : "Tugmani bosganda suratlar serverga yuboriladi. Cloudflare, OpenRouter va Vercel AI Gateway ularni qayta ishlashi mumkin. Limit tugasa, qurilmada davom etadi."
+                : ru
+                  ? "Бесплатно на устройстве"
+                  : "Qurilmada bepul"}
+            </p>
+          </div>
         )}
         <div className="categories">
           {labels.map((l, j) => (

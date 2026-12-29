@@ -1,71 +1,59 @@
 import { useEffect, useState, useRef } from "react";
 import {
   ImagePlus,
+  Camera,
   Download,
   Trash2,
   Maximize2,
   Minimize2,
+  ScanLine,
 } from "lucide-react";
+import {
+  jpeg,
+  requestFit,
+  fitProblem,
+  methodLabel,
+  type Method,
+} from "./fitClient";
+import FitCamera from "./FitCamera";
 
-import { jpeg, requestFit } from "./fitClient";
 export default function PhotoStage({
   ru,
   urls,
   colors,
+  tints,
+  cloud,
+  person,
+  setPerson,
 }: {
   ru: boolean;
   urls: (string | undefined)[];
   colors: string[];
+  tints: (string | undefined)[];
+  cloud: boolean;
+  person: string;
+  setPerson: (p: string) => void;
 }) {
   const t = (uz: string, rs: string) => (ru ? rs : uz);
-  const input = useRef<HTMLInputElement>(null);
-  const [person, setPerson] = useState(""),
+  const gallery = useRef<HTMLInputElement>(null),
+    native = useRef<HTMLInputElement>(null);
+  const [camera, open] = useState(false),
     [result, setResult] = useState(""),
-    [before, original] = useState(false),
-    [large, expand] = useState(false);
-  const [busy, working] = useState(false);
+    [method, setMethod] = useState<Method>("device");
+  const [before, original] = useState(false),
+    [large, expand] = useState(false),
+    [busy, working] = useState(false);
   const [notice, setNotice] = useState("");
   const request = useRef<AbortController | null>(null),
-    version = useRef(0);
-  const signature = JSON.stringify([urls, colors]);
-  const messages: Record<string, string> = {
-    file: t(
-      "JPG, PNG yoki WebP tanlang. Hajmi 20 MB gacha.",
-      "Выберите JPG, PNG или WebP до 20 МБ.",
-    ),
-    allowance: t(
-      "Bepul AI krediti hozir mavjud emas. 3D manekenni sinab ko‘ring.",
-      "Бесплатный кредит ИИ недоступен. Попробуйте 3D-манекен.",
-    ),
-    credits: t(
-      "AI limiti tugadi. 3D manekenni sinab ko‘ring.",
-      "Примерка с ИИ временно недоступна. Попробуйте 3D-манекен.",
-    ),
-    setup: t(
-      "AI vaqtincha ishlamayapti. 3D manekenni sinab ko‘ring.",
-      "ИИ временно недоступен. Попробуйте 3D-манекен.",
-    ),
-    failed: t(
-      "Natija olinmadi. So‘rov avtomatik takrorlanmaydi.",
-      "Нет результата. Повторного запроса не будет.",
-    ),
-    busy: t("Xizmat band. Biroz kuting.", "Сервис занят. Подождите немного."),
-
-    reference: t(
-      "Kiyim surati ochilmadi. Boshqa mahsulot tanlang.",
-      "Не удалось открыть фото товара. Выберите другой товар.",
-    ),
-    unverified: t(
-      "Kredit holatini tekshirib bo‘lmadi.",
-      "Не удалось проверить баланс.",
-    ),
-  };
-  useEffect(() => {
-    return () => {
-      version.current++;
+    fileVersion = useRef(0);
+  const signature = JSON.stringify([urls, colors, tints, cloud]);
+  useEffect(
+    () => () => {
+      fileVersion.current++;
       request.current?.abort();
-    };
-  }, []);
+    },
+    [],
+  );
   useEffect(
     () => () => {
       if (result) URL.revokeObjectURL(result);
@@ -73,103 +61,149 @@ export default function PhotoStage({
     [result],
   );
   function clear() {
-    version.current++;
     request.current?.abort();
     working(false);
     setResult("");
     original(false);
-
     setNotice("");
   }
   useEffect(() => {
     clear();
   }, [signature]);
-  async function upload(file: File) {
+  function replace(data: string) {
+    fileVersion.current++;
     clear();
-    const token = version.current;
-    setPerson("");
+    open(false);
+    setPerson(data);
+    if (!data) expand(false);
+  }
+  async function upload(el: HTMLInputElement) {
+    const file = el.files?.[0];
+    el.value = "";
+    if (!file) return;
+    clear();
+    const token = ++fileVersion.current;
     const url = URL.createObjectURL(file);
     try {
       if (
         file.size > 20 * 1024 * 1024 ||
-        !/^image\/(jpeg|png|webp)$/i.test(file.type)
+        !/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type)
       )
         throw Error();
       const data = await jpeg(url, 1536, 1800000);
-      if (token === version.current) setPerson(data);
+      if (token === fileVersion.current) replace(data);
     } catch {
-      if (token === version.current) setNotice("file");
+      if (token === fileVersion.current) setNotice("file");
     } finally {
       URL.revokeObjectURL(url);
     }
   }
+  function startCamera() {
+    fileVersion.current++;
+    setNotice("");
+    if (typeof navigator.mediaDevices?.getUserMedia === "function") open(true);
+    else native.current?.click();
+  }
   const count = urls.filter(Boolean).length;
   async function run() {
     if (!person || !count || busy) return;
+    clear();
     working(true);
-    setNotice("");
-
-    const token = ++version.current,
-      controller = new AbortController();
+    const controller = new AbortController();
     request.current = controller;
-
     try {
-      const blob = await requestFit(
-        person,
-        urls,
-        colors,
-        "photo",
-        controller.signal,
+      const { blob, method } = await requestFit(
+        {
+          person,
+          urls,
+          colors,
+          tints,
+          source: "photo",
+          signal: controller.signal,
+        },
+        cloud,
       );
-      if (token === version.current) {
+      if (!controller.signal.aborted) {
         setResult(URL.createObjectURL(blob));
-        original(false);
+        setMethod(method);
       }
-    } catch (err) {
-      if (token === version.current)
-        setNotice(err instanceof Error ? err.message.split("/")[0] : "failed");
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setNotice(e instanceof Error ? e.message : "failed");
     } finally {
-      if (token === version.current) working(false);
+      if (!controller.signal.aborted) working(false);
     }
   }
   return (
-    <div className={"photoStage aiStage" + (large ? " large" : "")}>
+    <div className={"photoStage aiStage" + (large || camera ? " large" : "")}>
       <input
+        ref={gallery}
         type="file"
         hidden
-        ref={input}
-        accept="image/jpeg,image/png,image/webp"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) void upload(f);
-        }}
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+        onChange={(e) => void upload(e.target)}
       />
-      {!person ? (
+      <input
+        ref={native}
+        type="file"
+        hidden
+        capture="user"
+        accept="image/*"
+        onChange={(e) => void upload(e.target)}
+      />
+      {camera ? (
+        <FitCamera
+          ru={ru}
+          onCapture={replace}
+          close={() => open(false)}
+          native={() => {
+            open(false);
+            native.current?.click();
+          }}
+        />
+      ) : !person ? (
         <div className="intro">
-          <ImagePlus size={35} strokeWidth={1.2} />
+          <ScanLine size={36} strokeWidth={1.2} />
           <h3>{t("AI bilan kiyib ko‘ring", "Примерка с ИИ")}</h3>
           <p>
             {t(
-              "Old tomondan olingan, bo‘yingiz to‘liq ko‘rinadigan surat tanlang.",
-              "Выберите фото в полный рост, лицом к камере.",
+              "Kameraga qarab turing. Yelkangizdan poyabzalgacha to‘liq ko‘rining.",
+              "Встаньте лицом к камере. В кадре должно быть видно всё тело до обуви.",
             )}
           </p>
-          <button onClick={() => input.current?.click()}>
-            {t("Surat tanlash", "Выбрать фото")}
-          </button>
-          <p>
+          <div className="photoOptions">
+            <button onClick={() => gallery.current?.click()}>
+              <ImagePlus size={18} />
+              {t("Surat tanlash", "Выбрать фото")}
+            </button>
+            <button onClick={startCamera}>
+              <Camera size={18} />
+              {t("Kamera", "Камера")}
+            </button>
+          </div>
+          <p className="aiPrivacy">
             {t(
-              "Surat faqat «AI bilan kiyib ko‘rish» tugmasini bosganda yuboriladi.",
-              "Фото отправится только при нажатии «Примерить с ИИ».",
+              "Odatiy rejimda surat qurilmangizda qoladi.",
+              "По умолчанию фото остаётся на вашем устройстве.",
             )}
           </p>
         </div>
       ) : (
         <>
           <div className="photoTools">
-            <button disabled={busy} onClick={() => input.current?.click()}>
-              {t("Almashtirish", "Заменить")}
+            <button
+              disabled={busy}
+              aria-label={t("Almashtirish", "Заменить")}
+              onClick={() => gallery.current?.click()}
+            >
+              <ImagePlus size={19} />
+            </button>
+            <button
+              disabled={busy}
+              aria-label={t("Kamera", "Камера")}
+              onClick={startCamera}
+            >
+              <Camera size={19} />
             </button>
             {result && (
               <>
@@ -186,18 +220,18 @@ export default function PhotoStage({
               </>
             )}
             <button
-              aria-label={t("Kattalashtirish", "Увеличить")}
+              aria-label={
+                large
+                  ? t("Kichraytirish", "Уменьшить")
+                  : t("Kattalashtirish", "Увеличить")
+              }
               onClick={() => expand(!large)}
             >
               {large ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
             </button>
             <button
               aria-label={t("O‘chirish", "Удалить")}
-              onClick={() => {
-                clear();
-                setPerson("");
-                expand(false);
-              }}
+              onClick={() => replace("")}
             >
               <Trash2 size={18} />
             </button>
@@ -217,24 +251,29 @@ export default function PhotoStage({
               </span>
             )}
           </div>
-          {count > 0 && (
-            <p className="aiPrivacy">
-              {t(
-                "Tugmani bossangiz, suratlar Vercel orqali AI xizmatlariga yuboriladi. Natija taxminiy.",
-                "При нажатии фото отправятся сервисам ИИ через Vercel. Посадка примерная.",
-              )}
+          {result && (
+            <p role="status" className="aiPrivacy">
+              {methodLabel(method, ru)}
             </p>
           )}
-          <button className="fitAction" disabled={!count || busy} onClick={run}>
-            {busy
-              ? t("Tayyorlanmoqda…", "Создаём…")
-              : count
-                ? t("AI bilan kiyib ko‘rish", "Примерить с ИИ") + " · " + count
-                : t("Kiyim tanlang", "Выберите вещь")}
-          </button>
+          {(!large || count > 0) && (
+            <button
+              className="fitAction"
+              disabled={!count}
+              onClick={busy ? clear : run}
+            >
+              {busy
+                ? t("Bekor qilish", "Отменить")
+                : count
+                  ? t("AI bilan kiyib ko‘rish", "Примерить с ИИ") +
+                    " · " +
+                    count
+                  : t("Kiyim tanlang", "Выберите вещь")}
+            </button>
+          )}
         </>
       )}
-      {notice && <p role="alert">{messages[notice] || messages.failed}</p>}
+      {notice && <p role="alert">{fitProblem(notice, ru)}</p>}
     </div>
   );
 }
