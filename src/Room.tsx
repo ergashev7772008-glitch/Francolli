@@ -231,8 +231,7 @@ export default function Room({
       {personal ? (
         <PhotoStage
           ru={ru}
-          slot={i}
-          long={/palto/i.test(items[0]?.nameUz || "")}
+          colors={colors}
           urls={items.map((p, j) => photo(p, picks[j]?.color) || p?.image)}
         />
       ) : (
@@ -276,8 +275,8 @@ export default function Room({
         {personal ? (
           <p>
             {ru
-              ? "Выберите вещь и передвиньте её на фото. Примерка приблизительная."
-              : "Kiyim tanlang. Uni suratda surib moslashingiz mumkin. Natija taxminiy."}
+              ? "Выберите вещи и нажмите «Примерить с ИИ»."
+              : "Kiyim tanlang va «AI bilan kiyib ko‘rish» tugmasini bosing."}
           </p>
         ) : (
           <>
@@ -405,8 +404,8 @@ export default function Room({
               {personal && !photo(current, pick.color) && (
                 <p>
                   {ru
-                    ? "Для этого цвета нет фото. Показан основной цвет."
-                    : "Bu rang uchun surat yo‘q. Asosiy rang ko‘rsatilgan."}
+                    ? "ИИ оценит цвет по образцу."
+                    : "AI rangni namuna asosida taxminan moslaydi."}
                 </p>
               )}
               <div>

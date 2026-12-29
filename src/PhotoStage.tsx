@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   ImagePlus,
   Download,
@@ -6,265 +6,378 @@ import {
   Maximize2,
   Minimize2,
 } from "lucide-react";
-import { detect, guide, readPhoto, paint, type Adjustment } from "./TryOn";
-import { studioPhoto } from "./StudioPhoto";
-
-const init = () => [0, 1, 2].map(() => ({ x: 0, y: 0, scale: 1 }));
+import { models, premium, allowance } from "./fitModels";
+async function jpeg(url: string, side: number, limit: number) {
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.src = url;
+  await image.decode();
+  const canvas = document.createElement("canvas"),
+    ratio = Math.min(1, side / Math.max(image.width, image.height));
+  canvas.width = Math.round(image.width * ratio);
+  canvas.height = Math.round(image.height * ratio);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  for (const q of [0.94, 0.87, 0.78, 0.68, 0.55]) {
+    const data = canvas.toDataURL("image/jpeg", q);
+    if (data.length < limit) return data;
+  }
+  throw Error("file");
+}
 export default function PhotoStage({
   ru,
   urls,
-  long,
-  slot,
+  colors,
 }: {
   ru: boolean;
   urls: (string | undefined)[];
-  long: boolean;
-  slot: number;
+  colors: string[];
 }) {
+  const t = (uz: string, rs: string) => (ru ? rs : uz);
   const input = useRef<HTMLInputElement>(null),
-    output = useRef<HTMLCanvasElement>(null);
-  const [src, setSrc] = useState<HTMLCanvasElement>(),
-    [pts, setPts] = useState<ReturnType<typeof guide>>();
-  const [raw, original] = useState(false),
-    [busy, loading] = useState(false),
-    [msg, message] = useState(""),
-    [bad, error] = useState(false);
-  const [large, expand] = useState(false);
-  const layer = useRef<HTMLCanvasElement | null>(null);
-  const [adjust, change] = useState(init);
-  const token = useRef(0);
-  const dragging = useRef<{ x: number; y: number; a: Adjustment } | undefined>(
-    undefined,
-  );
-  const t = (uz: string, rus: string) => (ru ? rus : uz);
-  const [a, b, c] = urls;
-  const enabled = !!src && !!pts && urls.some(Boolean);
-  function clear() {
-    token.current++;
-    setSrc(undefined);
-    expand(false);
-    layer.current = null;
-    setPts(undefined);
-    change(init());
-    message("");
-    original(false);
-    loading(false);
-    error(false);
-  }
-  async function open(file: File) {
-    clear();
-    const id = token.current;
-    loading(true);
-    try {
-      const img = await readPhoto(file);
-      if (token.current !== id) return;
-      setSrc(img);
-      const pose = await Promise.race([
-        detect(img).catch(() => null),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 30000)),
-      ]);
-      if (token.current !== id) return;
-      if (!pose)
-        message(
-          t(
-            "Tana aniqlanmadi. Kiyimni surib moslang yoki boshqa surat tanlang.",
-            "Фигура не найдена. Передвиньте одежду или выберите другое фото.",
-          ),
-        );
-      setPts(pose || guide(img.width, img.height));
-    } catch {
-      if (token.current === id)
-        message(
-          t(
-            "JPG, PNG yoki WebP tanlang (20 MB gacha).",
-            "Выберите JPG, PNG или WebP до 20 МБ.",
-          ),
-        );
-    } finally {
-      if (token.current === id) loading(false);
-    }
-  }
+    settings = useRef<HTMLDialogElement>(null);
+  const [person, setPerson] = useState(""),
+    [result, setResult] = useState(""),
+    [before, original] = useState(false),
+    [large, expand] = useState(false);
+  const [busy, working] = useState(false),
+    [model, choose] = useState(models[0][0]),
+    [code, unlock] = useState(""),
+    [agree, consent] = useState(false);
+  const [notice, setNotice] = useState(""),
+    [state, status] = useState("checking");
+  const request = useRef<AbortController | null>(null),
+    version = useRef(0);
+  const signature = JSON.stringify([urls, colors]);
+  const messages: Record<string, string> = {
+    file: t(
+      "JPG, PNG yoki WebP tanlang. Hajmi 20 MB gacha.",
+      "Выберите JPG, PNG или WebP до 20 МБ.",
+    ),
+    credits: t(
+      "Vercel AI Gateway krediti yetarli emas.",
+      "Недостаточно кредитов Vercel AI Gateway.",
+    ),
+    setup: t("AI xizmatiga kirish sozlanmagan.", "Нет доступа к AI Gateway."),
+    failed: t(
+      "Natija olinmadi. So‘rov avtomatik takrorlanmaydi.",
+      "Нет результата. Повторного запроса не будет.",
+    ),
+    busy: t("Xizmat band. Biroz kuting.", "Сервис занят. Подождите немного."),
+    code: t("Sinov kodi noto‘g‘ri.", "Неверный код доступа."),
+    reference: t(
+      "Kiyim surati ochilmadi. Boshqa mahsulot tanlang.",
+      "Не удалось открыть фото товара. Выберите другой товар.",
+    ),
+    unverified: t(
+      "Kredit holatini tekshirib bo‘lmadi.",
+      "Не удалось проверить баланс.",
+    ),
+  };
+  useEffect(() => {
+    fetch("/api/try-on", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => status(d.state))
+      .catch(() => status("unverified"));
+    return () => {
+      version.current++;
+      request.current?.abort();
+    };
+  }, []);
   useEffect(
     () => () => {
-      token.current++;
+      if (result) URL.revokeObjectURL(result);
     },
-    [],
+    [result],
   );
-  useEffect(() => {
-    const out = output.current;
-    if (!src || !out) return;
-    const ctx = out.getContext("2d")!;
-    const reset = () => ctx.drawImage(src, 0, 0);
-    reset();
-    error(false);
-    if (!pts || raw) return;
-    let active = true;
-    Promise.all([a, b, c].map((url) => (url ? studioPhoto(url) : undefined)))
-      .then((images) => {
-        if (!active) return;
-        reset();
-        for (const index of [2, 1, 0]) {
-          const img = images[index];
-          if (!img) continue;
-          const overlay = (layer.current ??= document.createElement("canvas"));
-          if (overlay.width !== src.width || overlay.height !== src.height) {
-            overlay.width = src.width;
-            overlay.height = src.height;
-          }
-          const canvas = overlay.getContext("2d")!;
-          canvas.clearRect(0, 0, src.width, src.height);
-          paint(canvas, pts, img, index, adjust[index], long);
-          // Retain local shadows from the original without redrawing the face or backdrop.
-          canvas.save();
-          canvas.globalCompositeOperation = "source-atop";
-          canvas.globalAlpha = 0.105;
-          canvas.filter = "grayscale(1) blur(2px)";
-          canvas.drawImage(src, 0, 0);
-          canvas.restore();
-          ctx.save();
-          ctx.shadowColor = "rgba(28,17,9,.24)";
-          ctx.shadowBlur = Math.max(1, src.width * 0.006);
-          ctx.shadowOffsetY = src.width * 0.004;
-          ctx.drawImage(overlay, 0, 0);
-          ctx.restore();
-        }
-      })
-      .catch(() => {
-        if (active) error(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [src, pts, raw, a, b, c, long, adjust]);
-  function update(patch: Partial<Adjustment>) {
-    change((old) => old.map((v, j) => (j === slot ? { ...v, ...patch } : v)));
+  function clear() {
+    version.current++;
+    request.current?.abort();
+    working(false);
+    setResult("");
+    original(false);
+    consent(false);
+    setNotice("");
   }
-  const select = () => input.current?.click();
+  useEffect(() => {
+    clear();
+  }, [signature]);
+  async function upload(file: File) {
+    clear();
+    const token = version.current;
+    setPerson("");
+    const url = URL.createObjectURL(file);
+    try {
+      if (
+        file.size > 20 * 1024 * 1024 ||
+        !/^image\/(jpeg|png|webp)$/i.test(file.type)
+      )
+        throw Error();
+      const data = await jpeg(url, 1536, 1800000);
+      if (token === version.current) setPerson(data);
+    } catch {
+      if (token === version.current) setNotice("file");
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  const paid = premium.some(([id]) => id === model);
+  const count = urls.filter(Boolean).length;
+  async function run() {
+    if (!person || !count || !agree || busy || !code.trim()) return;
+    settings.current?.close();
+    working(true);
+    setNotice("");
+    consent(false);
+    const token = ++version.current,
+      controller = new AbortController();
+    request.current = controller;
+    let reason = "reference";
+    try {
+      const items = await Promise.all(
+        urls.flatMap((url, slot) =>
+          url
+            ? [
+                jpeg(url, 880, 730000).then((photo) => ({
+                  photo,
+                  slot,
+                  color: colors[slot],
+                })),
+              ]
+            : [],
+        ),
+      );
+      if (token !== version.current) return;
+      reason = "failed";
+      const r = await fetch("/api/try-on", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          person,
+          model,
+          code: code.trim(),
+          items,
+          consent: true,
+          paid,
+        }),
+      });
+      if (!r.ok || !r.headers.get("content-type")?.startsWith("image/")) {
+        reason = (await r.json()).state;
+        throw Error();
+      }
+      const blob = await r.blob();
+      if (token === version.current) {
+        setResult(URL.createObjectURL(blob));
+        original(false);
+      }
+    } catch {
+      if (token === version.current) setNotice(reason);
+    } finally {
+      if (token === version.current) working(false);
+    }
+  }
   return (
-    <div className={large ? "photoStage large" : "photoStage"}>
+    <div className={"photoStage aiStage" + (large ? " large" : "")}>
       <input
-        ref={input}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
         hidden
+        ref={input}
+        accept="image/jpeg,image/png,image/webp"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) void open(f);
           e.target.value = "";
+          if (f) void upload(f);
         }}
       />
-      {!src ? (
+      {!person ? (
         <div className="intro">
-          <ImagePlus size={38} strokeWidth={1.2} />
-          <h3>{t("Suratingizda sinab ko‘ring", "Примерьте на фото")}</h3>
+          <ImagePlus size={35} strokeWidth={1.2} />
+          <h3>{t("AI bilan kiyib ko‘ring", "Примерка с ИИ")}</h3>
           <p>
             {t(
-              "Old tomondan olingan, bo‘yingiz to‘liq ko‘rinadigan surat tanlang. Qo‘llar yoningizda bo‘lsin.",
-              "Выберите фото в полный рост, лицом к камере. Руки вдоль тела.",
+              "Old tomondan olingan, bo‘yingiz to‘liq ko‘rinadigan surat tanlang.",
+              "Выберите фото в полный рост, лицом к камере.",
             )}
           </p>
-          <button disabled={busy} onClick={select}>
+          <button onClick={() => input.current?.click()}>
             {t("Surat tanlash", "Выбрать фото")}
           </button>
           <p>
-            {t("Surat qurilmangizda qoladi.", "Фото остаётся на устройстве.")}
+            {t(
+              "Surat faqat tasdiqlaganingizdan so‘ng AI xizmatiga yuboriladi.",
+              "Фото отправится сервису ИИ только после подтверждения.",
+            )}
           </p>
         </div>
       ) : (
         <>
           <div className="photoTools">
-            <button onClick={select}>{t("Almashtirish", "Заменить")}</button>
-            {enabled && (
-              <button aria-pressed={raw} onClick={() => original(!raw)}>
-                {raw ? t("Natija", "Результат") : t("Avval", "До")}
-              </button>
-            )}
-            {enabled && !raw && !bad && (
-              <button
-                aria-label={t("Saqlash", "Сохранить")}
-                onClick={() => {
-                  const link = document.createElement("a");
-                  link.download = "Francolli.png";
-                  link.href = output.current!.toDataURL();
-                  link.click();
-                }}
-              >
-                <Download size={18} />
-              </button>
+            <button disabled={busy} onClick={() => input.current?.click()}>
+              {t("Almashtirish", "Заменить")}
+            </button>
+            {result && (
+              <>
+                <button onClick={() => original(!before)}>
+                  {before ? t("Natija", "После") : t("Avval", "До")}
+                </button>
+                <a
+                  href={result}
+                  download="Francolli"
+                  aria-label={t("Saqlash", "Скачать")}
+                >
+                  <Download size={18} />
+                </a>
+              </>
             )}
             <button
-              aria-pressed={large}
               aria-label={t("Kattalashtirish", "Увеличить")}
               onClick={() => expand(!large)}
             >
               {large ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
             </button>
-            <button aria-label={t("O‘chirish", "Удалить")} onClick={clear}>
+            <button
+              aria-label={t("O‘chirish", "Удалить")}
+              onClick={() => {
+                clear();
+                setPerson("");
+                expand(false);
+              }}
+            >
               <Trash2 size={18} />
             </button>
           </div>
           <div className="photoArea">
-            <canvas
-              ref={output}
-              width={src.width}
-              height={src.height}
-              aria-label={t("Suratdagi ko‘rinish", "Примерка на фото")}
-              onPointerDown={(e) => {
-                if (raw || !urls[slot]) return;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                dragging.current = {
-                  x: e.clientX,
-                  y: e.clientY,
-                  a: adjust[slot],
-                };
-              }}
-              onPointerMove={(e) => {
-                const drag = dragging.current,
-                  el = e.currentTarget;
-                if (!drag || !el.hasPointerCapture(e.pointerId)) return;
-                update({
-                  x:
-                    drag.a.x +
-                    ((e.clientX - drag.x) * el.width) / el.clientWidth,
-                  y:
-                    drag.a.y +
-                    ((e.clientY - drag.y) * el.height) / el.clientHeight,
-                });
-              }}
+            <img
+              src={result && !before ? result : person}
+              alt={
+                result && !before
+                  ? t("AI natijasi", "Результат ИИ")
+                  : t("Asl surat", "Оригинал")
+              }
             />
             {busy && (
               <span role="status">
-                {t("Tana holati aniqlanmoqda…", "Определяем позу…")}
+                {t("AI kiyimni moslayapti…", "Идёт примерка…")}
               </span>
             )}
           </div>
-          {enabled && urls[slot] && !raw && (
-            <div className="photoTune">
-              <label>
-                {t("Kattalik", "Масштаб")}{" "}
-                <input
-                  type="range"
-                  min=".55"
-                  max="1.55"
-                  step=".01"
-                  value={adjust[slot].scale}
-                  onChange={(e) => update({ scale: +e.target.value })}
-                />
-              </label>
-              <button onClick={() => update({ x: 0, y: 0, scale: 1 })}>
-                {t("Tiklash", "Сброс")}
-              </button>
-            </div>
-          )}
+          <button
+            className="fitAction"
+            disabled={!count || busy}
+            onClick={() => settings.current?.showModal()}
+          >
+            {busy
+              ? t("Tayyorlanmoqda…", "Создаём…")
+              : count
+                ? t("AI bilan kiyib ko‘rish", "Примерить с ИИ") + " · " + count
+                : t("Kiyim tanlang", "Выберите вещь")}
+          </button>
         </>
       )}
-      {(msg || bad) && (
-        <p role="alert">
-          {bad
-            ? t("Kiyim rasmi ochilmadi.", "Не удалось открыть фото вещи.")
-            : msg}
+      {notice && <p role="alert">{messages[notice] || messages.failed}</p>}
+      <dialog
+        ref={settings}
+        className="fitSettings"
+        onCancel={(e) => e.stopPropagation()}
+      >
+        <div className="fitTitle">
+          <h2>{t("AI kiyinish xonasi", "Примерка с ИИ")}</h2>
+          <button
+            onClick={() => settings.current?.close()}
+            aria-label={t("Yopish", "Закрыть")}
+          >
+            ×
+          </button>
+        </div>
+        <div className="references">
+          {[person, ...urls.filter(Boolean)].map(
+            (url, i) => url && <img key={i} src={url} alt="" />,
+          )}
+        </div>
+        <label>
+          {t("AI modeli", "Модель ИИ")}
+          <select
+            value={model}
+            onChange={(e) => {
+              choose(e.target.value);
+              consent(false);
+            }}
+          >
+            {[allowance, premium].map((group, j) => (
+              <optgroup
+                key={j}
+                label={
+                  j
+                    ? t("Pullik kredit", "Платные кредиты")
+                    : t(
+                        "Bepul tarif krediti bilan",
+                        "Кредиты бесплатного тарифа",
+                      )
+                }
+              >
+                {group.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <strong>
+            {paid
+              ? t(
+                  "Pullik model • Xarid qilingan kredit kerak",
+                  "Платная модель • Нужны купленные кредиты",
+                )
+              : t(
+                  "Bepul tarifda oylik kreditdan foydalanadi",
+                  "На бесплатном тарифе расходуется месячный лимит",
+                )}
+          </strong>
+        </label>
+        <label>
+          {t("Sinov kodi", "Код доступа")}
+          <input
+            type="password"
+            autoComplete="off"
+            value={code}
+            onChange={(e) => unlock(e.target.value)}
+          />
+        </label>
+        <p>
+          {t(
+            "Bir urinishda bitta model ishlaydi. AI kiyim detallari va yuzni o‘zgartirishi mumkin. Natija aniq o‘lchamni kafolatlamaydi.",
+            "Один запрос на одну модель. ИИ может изменить детали одежды и лицо. Точная посадка не гарантируется.",
+          )}
         </p>
-      )}
+        {messages[state] && <p role="alert">{messages[state]}</p>}
+        <label className="approval">
+          <input
+            type="checkbox"
+            checked={agree}
+            onChange={(e) => consent(e.target.checked)}
+          />
+          {t(
+            "Suratlarni Vercel AI Gateway orqali tanlangan modelga yuborishga roziman. Loyiha kreditlari sarflanishini tasdiqlayman.",
+            "Согласие на отправку фото выбранной модели через Vercel AI Gateway. Могут списаться кредиты проекта.",
+          )}
+        </label>
+        <button
+          className="fitAction"
+          disabled={
+            !agree ||
+            !code.trim() ||
+            busy ||
+            ["credits", "setup", "checking"].includes(state)
+          }
+          onClick={run}
+        >
+          {t("Natijani yaratish", "Создать результат")}
+        </button>
+      </dialog>
     </div>
   );
 }
