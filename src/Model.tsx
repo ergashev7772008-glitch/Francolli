@@ -1,3 +1,4 @@
+import MannequinAI from "./MannequinAI";
 import { fitBody } from "./Proportions";
 import { fabric } from "./StudioPhoto";
 import * as T from "three";
@@ -279,6 +280,7 @@ export default function Model({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const api = useRef<{
+    capture: () => string;
     paint: (g: T.BufferGeometry, maps: (T.Texture | null)[]) => void;
     resize: (h: number, w: number | undefined, zoom: boolean) => void;
     turn: (n: number) => void;
@@ -365,6 +367,34 @@ export default function Model({
     });
     observer.observe(el);
     api.current = {
+      capture() {
+        if (!mesh.geometry.boundingBox) throw Error("loading");
+        // Render a clean full-body frame at the selected angle, even when zoomed.
+        const size = renderer.getSize(new T.Vector2());
+        const ratio = renderer.getPixelRatio();
+        const camera = cam.clone();
+        const dimensions = mesh.geometry.boundingBox.getSize(new T.Vector3());
+        const frame = Math.max(
+          stature * 1.12,
+          Math.hypot(dimensions.x, dimensions.z) * 1.7,
+        );
+        camera.position.y = stature / 2;
+        camera.top = frame / 2;
+        camera.bottom = -frame / 2;
+        camera.right = frame / 3;
+        camera.left = -frame / 3;
+        camera.updateProjectionMatrix();
+        try {
+          renderer.setSize(800 / ratio, 1200 / ratio, false);
+          renderer.setClearColor(0xeee9e2, 1);
+          renderer.render(scene, camera);
+          return el.toDataURL("image/jpeg", 0.94);
+        } finally {
+          renderer.setClearColor(0, 0);
+          renderer.setSize(size.x, size.y, false);
+          request();
+        }
+      },
       resize(h, w, zoom) {
         stature = h;
         mass = w;
@@ -476,6 +506,15 @@ export default function Model({
     </p>
   ) : (
     <>
+      {photos.some(Boolean) && (
+        <MannequinAI
+          key={JSON.stringify([height, weight, photos, colors])}
+          ru={ru}
+          photos={photos}
+          colors={colors}
+          capture={() => api.current?.capture()}
+        />
+      )}
       <canvas ref={canvas} aria-label={ru ? "Манекен" : "Maneken"} />
       {!zoom && (
         <div

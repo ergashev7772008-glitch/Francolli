@@ -7,25 +7,7 @@ import {
   Minimize2,
 } from "lucide-react";
 
-async function jpeg(url: string, side: number, limit: number) {
-  const image = new Image();
-  image.crossOrigin = "anonymous";
-  image.src = url;
-  await image.decode();
-  const canvas = document.createElement("canvas"),
-    ratio = Math.min(1, side / Math.max(image.width, image.height));
-  canvas.width = Math.round(image.width * ratio);
-  canvas.height = Math.round(image.height * ratio);
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-  for (const q of [0.94, 0.87, 0.78, 0.68, 0.55]) {
-    const data = canvas.toDataURL("image/jpeg", q);
-    if (data.length < limit) return data;
-  }
-  throw Error("file");
-}
+import { jpeg, requestFit } from "./fitClient";
 export default function PhotoStage({
   ru,
   urls,
@@ -126,44 +108,22 @@ export default function PhotoStage({
     const token = ++version.current,
       controller = new AbortController();
     request.current = controller;
-    let reason = "reference";
+
     try {
-      const items = await Promise.all(
-        urls.flatMap((url, slot) =>
-          url
-            ? [
-                jpeg(url, 880, 730000).then((photo) => ({
-                  photo,
-                  slot,
-                  color: colors[slot],
-                })),
-              ]
-            : [],
-        ),
+      const blob = await requestFit(
+        person,
+        urls,
+        colors,
+        "photo",
+        controller.signal,
       );
-      if (token !== version.current) return;
-      reason = "failed";
-      const r = await fetch("/api/try-on", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          person,
-          action: "try-on",
-          items,
-        }),
-      });
-      if (!r.ok || !r.headers.get("content-type")?.startsWith("image/")) {
-        reason = (await r.json()).state;
-        throw Error();
-      }
-      const blob = await r.blob();
       if (token === version.current) {
         setResult(URL.createObjectURL(blob));
         original(false);
       }
-    } catch {
-      if (token === version.current) setNotice(reason);
+    } catch (err) {
+      if (token === version.current)
+        setNotice(err instanceof Error ? err.message : "failed");
     } finally {
       if (token === version.current) working(false);
     }
