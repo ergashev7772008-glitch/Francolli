@@ -20,6 +20,8 @@ export default defineConfig(() => {
             return;
           }
           const distDir = path.resolve(__dirname, 'dist');
+          const pose = path.resolve(__dirname, "node_modules/@mediapipe/pose");
+          fs.cpSync(pose,path.join(distDir,"pose"),{recursive:true,filter:src=>!/(heavy|lite)\.tflite$/.test(src)});
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {

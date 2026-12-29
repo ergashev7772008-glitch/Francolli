@@ -611,3 +611,146 @@
     height: min(670px, 100dvh);
   }
 }
+.photoStage {
+  position: relative;
+  grid-area: 1/1/4/2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(130deg, #e2d9cd, #f5f1ea 50%, #e1d5c2);
+  min-height: 0;
+  min-width: 0;
+  padding: 12px;
+  overflow: auto;
+}
+.photoStage .intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 330px;
+  gap: 18px;
+  padding: 32px 18px;
+  border: 1px dashed #ab9582;
+}
+.intro h3 {
+  font: 34px/1.1 Georgia;
+}
+.photoStage .intro button {
+  background: #26221f;
+  color: white;
+  padding: 12px 30px;
+}
+.photoStage p {
+  line-height: 1.45;
+  color: #4f4136;
+}
+.photoArea {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  position: relative;
+  justify-content: center;
+  align-items: center;
+}
+.photoArea canvas {
+  display: block;
+  width: auto;
+  height: auto;
+  max-height: 100%;
+  max-width: 100%;
+  touch-action: none;
+  cursor: move;
+}
+.photoArea span {
+  position: absolute;
+  background: #fffaf4f0;
+  padding: 10px;
+}
+.photoTools,
+.photoTune,
+.photoMode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.photoStage button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  padding: 0 8px;
+}
+.photoTune label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex: 1;
+}
+.photoTune input {
+  width: 100%;
+  min-width: 48px;
+  accent-color: #493826;
+}
+.photoMode {
+  background: #eee7df;
+  padding: 3px;
+  margin-bottom: 10px;
+}
+.photoMode button {
+  flex: 1;
+}
+.photoMode button[aria-pressed="true"] {
+  background: #fff;
+  box-shadow: 0 1px 3px #4221;
+  font-weight: 600;
+}
+.photoStage [role="alert"] {
+  padding: 6px;
+  background: #fffcf7;
+  color: #813a1a;
+}
+@media (max-width: 740px) and (min-height: 521px) {
+  .personal[open] {
+    grid-template-rows: auto minmax(200px, 43dvh) minmax(70px, 1fr) auto;
+  }
+  .photoStage {
+    grid-area: 2/1;
+    padding: 0 10px;
+  }
+  .photoStage .intro {
+    gap: 9px;
+    padding: 12px;
+  }
+  .intro h3 {
+    font-size: 25px;
+  }
+  .photoStage .intro svg {
+    display: none;
+  }
+}
+.fit .photoStage.large {
+  position: absolute;
+  grid-area: auto;
+  inset: 0;
+  z-index: 5;
+  padding: 8px 12px;
+}
+.photoStage.large .photoTools,
+.photoStage.large .photoTune {
+  max-width: 640px;
+}
+.photoStage.large .photoTools button[aria-pressed="true"] {
+  background: #fff9;
+}
+@media (max-width: 370px) {
+  .photoTools {
+    gap: 0;
+  }
+  .photoTools button {
+    padding-inline: 3px;
+  }
+}
