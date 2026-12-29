@@ -1,5 +1,4 @@
 // Eligible for the included Vercel allowance when the team is on the free tier.
-// These are metered models. Never retry on a different provider automatically.
 export const allowance = [
   ["bfl/flux-2-pro", "FLUX.2 Pro"],
   ["bfl/flux-2-max", "FLUX.2 Max"],
@@ -15,13 +14,3 @@ export const allowance = [
   ["microsoft/mai-image-2.7-flash", "MAI Image 2.7 Flash"],
   ["microsoft/mai-image-2.6-flash", "MAI Image 2.6 Flash"],
 ];
-export const premium = [
-  ["google/gemini-3.1-flash-image", "Nano Banana 2"],
-  ["google/gemini-3-pro-image", "Nano Banana Pro"],
-  ["google/gemini-3.1-flash-lite-image", "Nano Banana 2 Lite"],
-  ["google/gemini-2.5-flash-image", "Nano Banana"],
-  ["openai/gpt-image-2", "OpenAI GPT Image 2"],
-  ["openai/gpt-image-2.5-flare", "OpenAI GPT Image 2.5 Flare"],
-  ["openai/gpt-image-2.5-sunburst", "OpenAI GPT Image 2.5 Sunburst"],
-];
-export const models = [...allowance, ...premium];

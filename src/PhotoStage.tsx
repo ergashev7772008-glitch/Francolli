@@ -6,7 +6,7 @@ import {
   Maximize2,
   Minimize2,
 } from "lucide-react";
-import { models, premium, allowance } from "./fitModels";
+
 async function jpeg(url: string, side: number, limit: number) {
   const image = new Image();
   image.crossOrigin = "anonymous";
@@ -36,18 +36,13 @@ export default function PhotoStage({
   colors: string[];
 }) {
   const t = (uz: string, rs: string) => (ru ? rs : uz);
-  const input = useRef<HTMLInputElement>(null),
-    settings = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [person, setPerson] = useState(""),
     [result, setResult] = useState(""),
     [before, original] = useState(false),
     [large, expand] = useState(false);
-  const [busy, working] = useState(false),
-    [model, choose] = useState(models[0][0]),
-    [code, unlock] = useState(""),
-    [agree, consent] = useState(false);
-  const [notice, setNotice] = useState(""),
-    [state, status] = useState("checking");
+  const [busy, working] = useState(false);
+  const [notice, setNotice] = useState("");
   const request = useRef<AbortController | null>(null),
     version = useRef(0);
   const signature = JSON.stringify([urls, colors]);
@@ -56,21 +51,20 @@ export default function PhotoStage({
       "JPG, PNG yoki WebP tanlang. Hajmi 20 MB gacha.",
       "Выберите JPG, PNG или WebP до 20 МБ.",
     ),
-    first: t(
-      "Bepul kredit birinchi mos so‘rovda faollashishi mumkin. Bepul tarifdagi modelni tanlang.",
-      "Бесплатные кредиты могут активироваться при первом запросе. Выберите модель бесплатного тарифа.",
-    ),
     credits: t(
-      "Vercel AI Gateway krediti yetarli emas.",
-      "Недостаточно кредитов Vercel AI Gateway.",
+      "AI limiti tugadi. 3D manekenni sinab ko‘ring.",
+      "Примерка с ИИ временно недоступна. Попробуйте 3D-манекен.",
     ),
-    setup: t("AI xizmatiga kirish sozlanmagan.", "Нет доступа к AI Gateway."),
+    setup: t(
+      "AI vaqtincha ishlamayapti. 3D manekenni sinab ko‘ring.",
+      "ИИ временно недоступен. Попробуйте 3D-манекен.",
+    ),
     failed: t(
       "Natija olinmadi. So‘rov avtomatik takrorlanmaydi.",
       "Нет результата. Повторного запроса не будет.",
     ),
     busy: t("Xizmat band. Biroz kuting.", "Сервис занят. Подождите немного."),
-    code: t("Sinov kodi noto‘g‘ri.", "Неверный код доступа."),
+
     reference: t(
       "Kiyim surati ochilmadi. Boshqa mahsulot tanlang.",
       "Не удалось открыть фото товара. Выберите другой товар.",
@@ -81,10 +75,6 @@ export default function PhotoStage({
     ),
   };
   useEffect(() => {
-    fetch("/api/try-on", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => status(d.state))
-      .catch(() => status("unverified"));
     return () => {
       version.current++;
       request.current?.abort();
@@ -102,7 +92,7 @@ export default function PhotoStage({
     working(false);
     setResult("");
     original(false);
-    consent(false);
+
     setNotice("");
   }
   useEffect(() => {
@@ -127,14 +117,12 @@ export default function PhotoStage({
       URL.revokeObjectURL(url);
     }
   }
-  const paid = premium.some(([id]) => id === model);
   const count = urls.filter(Boolean).length;
   async function run() {
-    if (!person || !count || !agree || busy || !code.trim()) return;
-    settings.current?.close();
+    if (!person || !count || busy) return;
     working(true);
     setNotice("");
-    consent(false);
+
     const token = ++version.current,
       controller = new AbortController();
     request.current = controller;
@@ -161,11 +149,8 @@ export default function PhotoStage({
         signal: controller.signal,
         body: JSON.stringify({
           person,
-          model,
-          code: code.trim(),
+          action: "try-on",
           items,
-          consent: true,
-          paid,
         }),
       });
       if (!r.ok || !r.headers.get("content-type")?.startsWith("image/")) {
@@ -211,8 +196,8 @@ export default function PhotoStage({
           </button>
           <p>
             {t(
-              "Surat faqat tasdiqlaganingizdan so‘ng AI xizmatiga yuboriladi.",
-              "Фото отправится сервису ИИ только после подтверждения.",
+              "Surat faqat «AI bilan kiyib ko‘rish» tugmasini bosganda yuboriladi.",
+              "Фото отправится только при нажатии «Примерить с ИИ».",
             )}
           </p>
         </div>
@@ -268,11 +253,15 @@ export default function PhotoStage({
               </span>
             )}
           </div>
-          <button
-            className="fitAction"
-            disabled={!count || busy}
-            onClick={() => settings.current?.showModal()}
-          >
+          {count > 0 && (
+            <p className="aiPrivacy">
+              {t(
+                "Tugmani bossangiz, suratlar Vercel orqali AI xizmatlariga yuboriladi. Natija taxminiy.",
+                "При нажатии фото отправятся сервисам ИИ через Vercel. Посадка примерная.",
+              )}
+            </p>
+          )}
+          <button className="fitAction" disabled={!count || busy} onClick={run}>
             {busy
               ? t("Tayyorlanmoqda…", "Создаём…")
               : count
@@ -282,107 +271,6 @@ export default function PhotoStage({
         </>
       )}
       {notice && <p role="alert">{messages[notice] || messages.failed}</p>}
-      <dialog
-        ref={settings}
-        className="fitSettings"
-        onCancel={(e) => e.stopPropagation()}
-      >
-        <div className="fitTitle">
-          <h2>{t("AI kiyinish xonasi", "Примерка с ИИ")}</h2>
-          <button
-            onClick={() => settings.current?.close()}
-            aria-label={t("Yopish", "Закрыть")}
-          >
-            ×
-          </button>
-        </div>
-        <div className="references">
-          {[person, ...urls.filter(Boolean)].map(
-            (url, i) => url && <img key={i} src={url} alt="" />,
-          )}
-        </div>
-        <label>
-          {t("AI modeli", "Модель ИИ")}
-          <select
-            value={model}
-            onChange={(e) => {
-              choose(e.target.value);
-              consent(false);
-            }}
-          >
-            {[allowance, premium].map((group, j) => (
-              <optgroup
-                key={j}
-                label={
-                  j
-                    ? t("Pullik kredit", "Платные кредиты")
-                    : t(
-                        "Bepul tarif krediti bilan",
-                        "Кредиты бесплатного тарифа",
-                      )
-                }
-              >
-                {group.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <strong>
-            {paid
-              ? t(
-                  "Pullik model • Xarid qilingan kredit kerak",
-                  "Платная модель • Нужны купленные кредиты",
-                )
-              : t(
-                  "Bepul tarifda oylik kreditdan foydalanadi",
-                  "На бесплатном тарифе расходуется месячный лимит",
-                )}
-          </strong>
-        </label>
-        <label>
-          {t("Sinov kodi", "Код доступа")}
-          <input
-            type="password"
-            autoComplete="off"
-            value={code}
-            onChange={(e) => unlock(e.target.value)}
-          />
-        </label>
-        <p>
-          {t(
-            "Bir urinishda bitta model ishlaydi. AI kiyim detallari va yuzni o‘zgartirishi mumkin. Natija aniq o‘lchamni kafolatlamaydi.",
-            "Один запрос на одну модель. ИИ может изменить детали одежды и лицо. Точная посадка не гарантируется.",
-          )}
-        </p>
-        {messages[state] && <p role="alert">{messages[state]}</p>}
-        <label className="approval">
-          <input
-            type="checkbox"
-            checked={agree}
-            onChange={(e) => consent(e.target.checked)}
-          />
-          {t(
-            "Suratlarni Vercel AI Gateway orqali tanlangan modelga yuborishga roziman. Loyiha kreditlari sarflanishini tasdiqlayman.",
-            "Согласие на отправку фото выбранной модели через Vercel AI Gateway. Могут списаться кредиты проекта.",
-          )}
-        </label>
-        <button
-          className="fitAction"
-          disabled={
-            !agree ||
-            !code.trim() ||
-            busy ||
-            (paid && state === "first") ||
-            ["credits", "setup", "checking"].includes(state)
-          }
-          onClick={run}
-        >
-          {t("Natijani yaratish", "Создать результат")}
-        </button>
-      </dialog>
     </div>
   );
 }
