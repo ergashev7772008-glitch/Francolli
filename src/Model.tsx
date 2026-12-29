@@ -1,3 +1,4 @@
+import { SoftwareStudio } from "./SoftwareStudio";
 import MannequinAI from "./MannequinAI";
 import { fitBody } from "./Proportions";
 import { fabric } from "./StudioPhoto";
@@ -288,13 +289,15 @@ export default function Model({
   const [failed, fail] = useState(false);
   useEffect(() => {
     const el = canvas.current!;
-    let renderer: T.WebGLRenderer;
+    let renderer: T.WebGLRenderer | SoftwareStudio;
     try {
-      renderer = new T.WebGLRenderer({
-        canvas: el,
-        antialias: true,
-        alpha: true,
-      });
+      renderer = el.getContext("webgl2", { alpha: true, antialias: true })
+        ? new T.WebGLRenderer({
+            canvas: el,
+            antialias: true,
+            alpha: true,
+          })
+        : new SoftwareStudio(el);
     } catch {
       fail(true);
       return;
