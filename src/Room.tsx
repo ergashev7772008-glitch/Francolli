@@ -1,3 +1,4 @@
+import PhotoStage from "./PhotoStage";
 import { studioPhoto } from "./StudioPhoto";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import type { Product, ProductColor } from "./types";
@@ -155,6 +156,7 @@ export default function Room({
     return list.length ? Math.min(...list.map(slot)) : 0;
   }
   const photoDialog = useRef<HTMLDialogElement>(null);
+  const [personal, mode] = useState(true);
   const [height, setHeight] = useState("");
   const [weight, setWeight] = useState("");
   const validHeight = +height >= 80 && +height <= 250;
@@ -194,7 +196,7 @@ export default function Room({
   return (
     <dialog
       ref={dialog}
-      className="fit"
+      className={personal ? "fit personal" : "fit"}
       onCancel={close}
       aria-labelledby="roomtitle"
     >
@@ -226,74 +228,102 @@ export default function Room({
           ×
         </button>
       </div>
-      <div className="studio">
-        {[0, 1].map((n) => (
-          <div className={"cabinet side" + n} key={n} aria-hidden>
-            {list
-              .filter((p) => slot(p) === 0)
-              .slice(n * 3, n * 3 + 3)
-              .map((p) => (
-                <Hanger key={p.id} i={0} url={photo(p)} />
-              ))}
-          </div>
-        ))}
-        <Suspense fallback={<span>3D …</span>}>
-          <Model
-            height={validHeight ? +height : 177}
-            weight={validWeight ? +weight : undefined}
-            photos={items.map((p, j) => photo(p, picks[j]?.color) || p?.image)}
-            tints={items.map((p, j) =>
-              p && !photo(p, picks[j]?.color) ? colors[j] : undefined,
-            )}
-            colors={colors}
-            style={items[0]?.nameUz || ""}
-            ru={ru}
-          />
-        </Suspense>
-      </div>
-      <section>
-        <div className="measure">
-          <label>
-            {ru ? "Рост" : "Bo‘y"}{" "}
-            <input
-              type="number"
-              inputMode="decimal"
-              min="80"
-              max="250"
-              step="any"
-              placeholder="177"
-              value={height}
-              onChange={(e) => setHeight(e.target.value)}
-            />{" "}
-            {ru ? "см" : "sm"}
-          </label>
-          <label>
-            {ru ? "Вес" : "Vazn"}{" "}
-            <input
-              type="number"
-              inputMode="decimal"
-              min="15"
-              max="350"
-              step="any"
-              placeholder="—"
-              value={weight}
-              onChange={(e) => setWeight(e.target.value)}
-            />{" "}
-            {ru ? "кг" : "kg"}
-          </label>
+      {personal ? (
+        <PhotoStage
+          ru={ru}
+          colors={colors}
+          urls={items.map((p, j) => photo(p, picks[j]?.color) || p?.image)}
+        />
+      ) : (
+        <div className="studio">
+          {[0, 1].map((n) => (
+            <div className={"cabinet side" + n} key={n} aria-hidden>
+              {list
+                .filter((p) => slot(p) === 0)
+                .slice(n * 3, n * 3 + 3)
+                .map((p) => (
+                  <Hanger key={p.id} i={0} url={photo(p)} />
+                ))}
+            </div>
+          ))}
+          <Suspense fallback={<span>3D …</span>}>
+            <Model
+              height={validHeight ? +height : 177}
+              weight={validWeight ? +weight : undefined}
+              photos={items.map(
+                (p, j) => photo(p, picks[j]?.color) || p?.image,
+              )}
+              tints={items.map((p, j) =>
+                p && !photo(p, picks[j]?.color) ? colors[j] : undefined,
+              )}
+              colors={colors}
+              style={items[0]?.nameUz || ""}
+              ru={ru}
+            />
+          </Suspense>
         </div>
-        {((height && !validHeight) || (weight && !validWeight)) && (
-          <p role="status">
+      )}
+      <section>
+        <div className="photoMode">
+          <button aria-pressed={personal} onClick={() => mode(true)}>
+            {ru ? "Моё фото" : "Mening suratim"}
+          </button>
+          <button aria-pressed={!personal} onClick={() => mode(false)}>
+            {ru ? "Манекен 3D" : "3D maneken"}
+          </button>
+        </div>
+        {personal ? (
+          <p>
             {ru
-              ? "Диапазон модели 80–250 см, 15–350 кг"
-              : "Model oralig‘i 80–250 sm, 15–350 kg"}
+              ? "Выберите вещи и нажмите «Примерить с ИИ»."
+              : "Kiyim tanlang va «AI bilan kiyib ko‘rish» tugmasini bosing."}
           </p>
+        ) : (
+          <>
+            <div className="measure">
+              <label>
+                {ru ? "Рост" : "Bo‘y"}{" "}
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="80"
+                  max="250"
+                  step="any"
+                  placeholder="177"
+                  value={height}
+                  onChange={(e) => setHeight(e.target.value)}
+                />{" "}
+                {ru ? "см" : "sm"}
+              </label>
+              <label>
+                {ru ? "Вес" : "Vazn"}{" "}
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="15"
+                  max="350"
+                  step="any"
+                  placeholder="—"
+                  value={weight}
+                  onChange={(e) => setWeight(e.target.value)}
+                />{" "}
+                {ru ? "кг" : "kg"}
+              </label>
+            </div>
+            {((height && !validHeight) || (weight && !validWeight)) && (
+              <p role="status">
+                {ru
+                  ? "Диапазон модели 80–250 см, 15–350 кг"
+                  : "Model oralig‘i 80–250 sm, 15–350 kg"}
+              </p>
+            )}
+            <p>
+              {ru
+                ? "Рост и вес меняют фигуру манекена. Посадка примерная."
+                : "Bo‘y va vazn manekenni o‘zgartiradi. Kiyimning turishi taxminiy."}
+            </p>
+          </>
         )}
-        <p>
-          {ru
-            ? "Рост и вес меняют фигуру манекена. Посадка примерная."
-            : "Bo‘y va vazn manekenni o‘zgartiradi. Kiyimning turishi taxminiy."}
-        </p>
         <div className="categories">
           {labels.map((l, j) => (
             <button key={l} aria-pressed={i === j} onClick={() => tab(j)}>
@@ -331,7 +361,7 @@ export default function Room({
                 key={p.id}
                 aria-pressed={current === p}
                 onClick={(e) => {
-                  dress(e.currentTarget, i);
+                  if (!personal) dress(e.currentTarget, i);
                   update(
                     current === p
                       ? pick
@@ -371,6 +401,13 @@ export default function Room({
             )}
             <div>
               <strong>{name(current)}</strong>
+              {personal && !photo(current, pick.color) && (
+                <p>
+                  {ru
+                    ? "ИИ оценит цвет по образцу."
+                    : "AI rangni namuna asosida taxminan moslaydi."}
+                </p>
+              )}
               <div>
                 {current.colors.map((c, j) => (
                   <button

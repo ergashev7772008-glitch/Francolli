@@ -2,8 +2,13 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/api/:path*",
+      "source": "/api/:path((?!try-on$).*)",
       "destination": "https://francolli.onrender.com/api/:path*"
     }
-  ]
+  ],
+  "functions": {
+    "api/try-on.ts": {
+      "maxDuration": 120
+    }
+  }
 }

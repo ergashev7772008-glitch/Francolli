@@ -1,0 +1,16 @@
+// Eligible for the included Vercel allowance when the team is on the free tier.
+export const allowance = [
+  ["bfl/flux-2-pro", "FLUX.2 Pro"],
+  ["bfl/flux-2-max", "FLUX.2 Max"],
+  ["bfl/flux-2-flex", "FLUX.2 Flex"],
+  ["bfl/flux-2-klein-4b", "FLUX.2 Klein 4B"],
+  ["bfl/flux-2-klein-9b", "FLUX.2 Klein 9B"],
+  ["bytedance/seedream-4.0", "Seedream 4.0"],
+  ["bytedance/seedream-4.5", "Seedream 4.5"],
+  ["bytedance/seedream-5.0-lite", "Seedream 5.0 Lite"],
+  ["bytedance/seedream-5.0-pro", "Seedream 5.0 Pro"],
+  ["klingai/kling-image-4.0", "Kling Image 4.0"],
+  ["microsoft/mai-image-2.7", "MAI Image 2.7"],
+  ["microsoft/mai-image-2.7-flash", "MAI Image 2.7 Flash"],
+  ["microsoft/mai-image-2.6-flash", "MAI Image 2.6 Flash"],
+];
