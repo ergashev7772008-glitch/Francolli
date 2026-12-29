@@ -1,17 +1,64 @@
+import { fabric } from "./StudioPhoto";
 import * as T from "three";
 import { useEffect, useRef, useState } from "react";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 // Elliptical cross sections, from hem to shoulder. Units in centimetres.
-function outfit(top: string, leg: string, shoe: string, style: string) {
+function outfit(
+  top: string,
+  leg: string,
+  shoe: string,
+  style: string,
+  maps: (T.Texture | null)[],
+) {
+  let legSide = 0,
+    slot = -1,
+    sleeve = false;
+  const materials: number[] = [];
+  const hem = /palto/i.test(style) ? 68 : /pidjak/i.test(style) ? 84 : 94;
   const parts: T.BufferGeometry[] = [];
   function add(g: T.BufferGeometry, color: string) {
     const mesh = g.index ? g.toNonIndexed() : g;
-    const c = new T.Color(color);
+    const pos = mesh.attributes.position;
+    const textured = !!maps[slot];
+    const c = new T.Color(textured ? "#ffffff" : color);
+    const uv = new Float32Array(pos.count * 2);
+    for (let j = 0; j < pos.count; j++) {
+      const x = pos.getX(j),
+        y = pos.getY(j),
+        z = pos.getZ(j);
+      const clamp = (n: number) => T.MathUtils.clamp(n, 0.025, 0.975);
+      const back = z < 0;
+      let u = 0.5 + x / 68,
+        v = (y - hem) / (153 - hem);
+      if (slot === 0) {
+        if (sleeve) {
+          const outer = 0.07 + (Math.abs(x) - 27) / 170;
+          u = x < 0 ? outer : 1 - outer;
+          v = (y - 82) / 72;
+        } else {
+          u = 0.5 + x / 76;
+          v = 0.07 + 0.93 * v;
+        }
+        if (back && !sleeve) u = (x < 0 ? 0.24 : 0.76) + x / 400;
+      } else if (slot === 1) {
+        u = 0.5 + x / 44;
+        if (legSide && y < 90)
+          u = legSide < 0 ? Math.min(0.34, u) : Math.max(0.66, u);
+        v = (y - 6) / 93;
+      } else if (slot === 2) {
+        u = 0.18 + (0.62 * (z + 10)) / 30;
+        v = 0.16 + (y - 1) / 20;
+      }
+      uv[j * 2] = clamp(u);
+      uv[j * 2 + 1] = clamp(v);
+    }
+    materials.push(textured ? slot + 1 : 0);
+    mesh.setAttribute("uv", new T.BufferAttribute(uv, 2));
     const a = new Float32Array(mesh.attributes.position.count * 3);
     for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
     mesh.setAttribute("color", new T.BufferAttribute(a, 3));
-    mesh.deleteAttribute("uv");
+
     parts.push(mesh);
   }
   function oval(
@@ -56,9 +103,13 @@ function outfit(top: string, leg: string, shoe: string, style: string) {
     [162, 6, 6],
   ]);
   for (const s of [-1, 1]) {
+    slot = 2;
     oval(shoe, 10 * s, 5, 5, 8, 4, 15);
     oval(shoe, 10 * s, 7, 1, 7.6, 5, 10);
+    slot = -1;
     oval("#aaa193", 10 * s, 2, 5, 8.3, 2, 15.5);
+    legSide = s;
+    slot = 1;
     cloth(
       leg,
       [
@@ -74,7 +125,10 @@ function outfit(top: string, leg: string, shoe: string, style: string) {
       ],
       s,
     );
+    slot = -1;
     oval(ivory, 32 * s, 77, 2, 3.5, 9, 5);
+    sleeve = true;
+    slot = vest ? -1 : 0;
     cloth(
       vest ? "#ede6da" : top,
       [
@@ -92,8 +146,11 @@ function outfit(top: string, leg: string, shoe: string, style: string) {
       s,
     );
   }
+  sleeve = false;
+  legSide = 0;
+  slot = 1;
   oval(leg, 0, 94, 0, 18, 9, 10);
-  const hem = long ? 68 : /pidjak/i.test(style) ? 84 : 94;
+  slot = 0;
   cloth(top, [
     [hem, 21, 14],
     [hem + 1, 22, 15],
@@ -107,8 +164,10 @@ function outfit(top: string, leg: string, shoe: string, style: string) {
     [153, 8, 8],
     [153, 5, 5],
   ]);
-  if (puff) for (let y = 102; y < 142; y += 8) oval(top, 0, y, 0, 26, 7, 16);
-  if (!/sviter|knit/i.test(style)) {
+  if (puff && !maps[0])
+    for (let y = 102; y < 142; y += 8) oval(top, 0, y, 0, 26, 7, 16);
+  slot = -1;
+  if (!maps[0] && !/sviter|knit/i.test(style)) {
     cloth(dark, [
       [hem, 0.35, 0.4, 0, 15],
       [hem + 6, 0.35, 0.4, 0, 15.5],
@@ -121,22 +180,30 @@ function outfit(top: string, leg: string, shoe: string, style: string) {
     for (let y = hem + 9; y < 142; y += 10)
       oval(trim, 0, y, y < 124 ? 14.8 : 15, 0.75, 0.75, 0.75);
   }
-  const merged = mergeGeometries(parts)!;
+  const merged = mergeGeometries(parts, true)!;
+  merged.groups.forEach((group, j) => (group.materialIndex = materials[j]));
   parts.forEach((g) => g.dispose());
   return merged;
 }
 export default function Model({
   colors,
+  height,
+  weight,
+  photos,
   style,
   ru,
 }: {
   colors: string[];
+  height: number;
+  weight?: number;
+  photos: (string | undefined)[];
   style: string;
   ru: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const api = useRef<{
-    paint: (g: T.BufferGeometry) => void;
+    paint: (g: T.BufferGeometry, maps: (T.Texture | null)[]) => void;
+    resize: (h: number, w: number) => void;
     turn: (n: number) => void;
   } | null>(null);
   const [failed, fail] = useState(false);
@@ -160,13 +227,17 @@ export default function Model({
     cam.lookAt(0, 89, 0);
     const mesh = new T.Mesh(
       new T.BufferGeometry(),
-      new T.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.86,
-        side: T.DoubleSide,
-      }),
+      Array.from(
+        { length: 4 },
+        () =>
+          new T.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 0.86,
+            side: T.DoubleSide,
+          }),
+      ),
     );
-    mesh.rotation.y = -0.26;
+    mesh.rotation.y = -0.08;
     const key = new T.DirectionalLight(0xfff6ea, 2.25);
     key.position.set(-4, 6, 4);
     const rim = new T.DirectionalLight(0xffffff, 2);
@@ -188,14 +259,27 @@ export default function Model({
         h = el.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h, false);
-      cam.right = (98 * w) / h;
+      const half = Math.max(98, (56 * h) / w);
+      cam.top = half;
+      cam.bottom = -half;
+      cam.right = (half * w) / h;
       cam.left = -cam.right;
       cam.updateProjectionMatrix();
       request();
     });
     observer.observe(el);
     api.current = {
-      paint(g) {
+      resize(h, w) {
+        mesh.scale.set(w, h, w);
+        request();
+      },
+      paint(g, maps) {
+        maps.forEach((map, j) => {
+          const mat = mesh.material[j + 1];
+          mat.map?.dispose();
+          mat.map = map;
+          mat.needsUpdate = true;
+        });
         mesh.geometry.dispose();
         mesh.geometry = g;
         request();
@@ -207,16 +291,31 @@ export default function Model({
         request();
       },
     };
-    let prev = 0;
+    let prev = 0,
+      time = 0,
+      velocity = 0;
     el.onpointerdown = (e) => {
       el.setPointerCapture(e.pointerId);
+      time = e.timeStamp;
+      velocity = 0;
       prev = e.clientX;
     };
     el.onpointermove = (e) => {
       if (el.hasPointerCapture(e.pointerId)) {
-        api.current?.turn((e.clientX - prev) * 0.019);
+        const delta = (e.clientX - prev) * 0.019;
+        velocity =
+          0.6 * velocity + (0.4 * delta) / Math.max(8, e.timeStamp - time);
+        time = e.timeStamp;
+        api.current?.turn(delta);
         prev = e.clientX;
       }
+    };
+    el.onpointerup = (e) => {
+      if (
+        e.timeStamp - time < 85 &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches
+      )
+        api.current?.turn(T.MathUtils.clamp(velocity * 95, -1.2, 1.2));
     };
     el.addEventListener("webglcontextlost", lost);
     function lost() {
@@ -227,16 +326,53 @@ export default function Model({
       observer.disconnect();
       cancelAnimationFrame(frame);
       mesh.geometry.dispose();
-      mesh.material.dispose();
+      mesh.material.forEach((m) => {
+        m.map?.dispose();
+        m.dispose();
+      });
       renderer.dispose();
       api.current = null;
-      el.onpointerdown = el.onpointermove = null;
+      el.onpointerdown = el.onpointermove = el.onpointerup = null;
     };
   }, []);
   const [a, b, c] = colors;
   useEffect(() => {
-    api.current?.paint(outfit(a, b, c, style));
-  }, [a, b, c, style]);
+    const h = T.MathUtils.clamp(1 + (height - 177) / 355, 0.76, 1.035);
+    const w = weight
+      ? T.MathUtils.clamp(
+          Math.pow(((weight / 72) * 177) / height, 0.38),
+          0.78,
+          1.34,
+        )
+      : 1;
+    api.current?.resize(h, w);
+  }, [height, weight]);
+  const [top, pants, shoes] = photos;
+  useEffect(() => {
+    let active = true;
+    const prepare = async (url?: string) => {
+      if (!url) return null;
+      try {
+        return await fabric(url);
+      } catch {
+        return null;
+      }
+    };
+    Promise.all([top, pants, shoes].map(prepare)).then((images) => {
+      if (!active || !api.current) return;
+      const maps = images.map((img) => {
+        if (!img) return null;
+        const texture = new T.CanvasTexture(img);
+        texture.colorSpace = T.SRGBColorSpace;
+        texture.anisotropy = 4;
+        return texture;
+      });
+      api.current.paint(outfit(a, b, c, style, maps), maps);
+    });
+    return () => {
+      active = false;
+    };
+  }, [a, b, c, style, top, pants, shoes]);
   return failed ? (
     <p>
       {ru

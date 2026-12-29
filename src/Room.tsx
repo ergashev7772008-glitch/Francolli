@@ -1,3 +1,4 @@
+import { studioPhoto } from "./StudioPhoto";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import type { Product, ProductColor } from "./types";
 import type { Lang } from "./i18n/translations";
@@ -12,41 +13,120 @@ function slot(p: Product) {
     ? 1
     : 0;
 }
-function Hanger({ i, color }: { i: number; color: string }) {
+function Hanger({ i, url }: { i: number; url?: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [fallback, setFallback] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const el = ref.current!;
+    if (!url || !el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        studioPhoto(url)
+          .then((src) => {
+            if (!active) return;
+            el.width = src.width;
+            el.height = src.height;
+            el.getContext("2d")!.drawImage(src, 0, 0);
+          })
+          .catch(() => {
+            if (active) setFallback(true);
+          });
+      },
+      { rootMargin: "180px" },
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      active = false;
+    };
+  }, [url]);
   return (
-    <svg viewBox="0 0 100 108" aria-hidden>
+    <div className="hanger" aria-hidden>
       {i !== 2 && (
-        <path
-          d="M44 10a6 6 0 1 1 8 6l-2 5 -38 16h76L50 21"
-          stroke="#876e53"
-          strokeWidth="2"
-          fill="none"
-        />
+        <svg viewBox="0 0 100 40">
+          <path
+            d="M44 8a6 6 0 1 1 8 6l-2 7"
+            stroke="#765339"
+            strokeWidth="1.7"
+            fill="none"
+          />
+          <path
+            d="M7 38Q6 33 10 32L50 18 90 32Q94 33 93 38L50 26Z"
+            fill="#94603b"
+          />
+          {i === 1 && (
+            <path
+              d="M9 36H91M30 33v8M70 33v8"
+              stroke="#6a4832"
+              strokeWidth="3"
+            />
+          )}
+        </svg>
       )}
-      <path
-        fill={color}
-        stroke="#0002"
-        d={
-          i === 1
-            ? "M27 32H73L78 102H55L50 56L45 102H22Z"
-            : i === 0
-              ? "M39 24Q50 35 61 24L80 31L95 86L83 90L72 54V96H28V54L17 90L5 86L20 31Z"
-              : "M9 75L15 48Q33 63 45 43Q62 64 88 66L94 79H9Z"
-        }
-      />
-      <path
-        d={
-          i === 0
-            ? "M50 30V96M29 89H71M31 72l9-6M69 72l-9-6"
-            : i === 1
-              ? "M27 39H73M50 39V56M36 40L33 100M64 40L67 100"
-              : "M9 75H92M44 54L53 50M52 60L61 56"
-        }
-        stroke="#8889"
-        fill="none"
-      />
-    </svg>
+      {!url ? "—" : fallback ? <img alt="" src={url} /> : <canvas ref={ref} />}
+    </div>
   );
+}
+// Damped pendulum driven by a lateral impulse from selection or rail scrolling.
+function swing(el: Element | null, speed: number) {
+  if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  el.getAnimations().forEach((a) => a.cancel());
+  const frames = Array.from({ length: 61 }, (_, j) => {
+    const t = j / 40;
+    return {
+      transform:
+        "rotate(" + speed * Math.exp(-3.4 * t) * Math.sin(13 * t) + "deg)",
+    };
+  });
+  el.animate(frames, { duration: 1500 });
+}
+function dress(button: HTMLButtonElement, slot: number) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const room = button.closest("dialog"),
+    src = button.querySelector("canvas");
+  const stage = room?.querySelector(".studio");
+  if (!room || !src || !stage || !src.width) return;
+  const start = src.getBoundingClientRect(),
+    end = stage.getBoundingClientRect(),
+    origin = room.getBoundingClientRect();
+  const copy = document.createElement("canvas");
+  copy.width = src.width;
+  copy.height = src.height;
+  copy.getContext("2d")!.drawImage(src, 0, 0);
+  copy.className = "flying";
+  Object.assign(copy.style, {
+    left: start.left - origin.left + "px",
+    top: start.top - origin.top + "px",
+    width: start.width + "px",
+    height: start.height + "px",
+  });
+  room.querySelector(".flying")?.remove();
+  room.append(copy);
+  const dx = end.left + end.width / 2 - start.left - start.width / 2;
+  const dy =
+    end.top +
+    end.height * [0.34, 0.68, 0.9][slot] -
+    start.top -
+    start.height / 2;
+  const scale = (end.height * [0.32, 0.46, 0.09][slot]) / start.height;
+  const frames = Array.from({ length: 31 }, (_, j) => {
+    const t = j / 30;
+    // Parabolic flight with a small damped settling motion at the end.
+    const y = dy * t - 4 * 85 * t * (1 - t);
+    const size =
+      1 + (scale - 1) * t + 0.12 * Math.sin(t * 10) * Math.exp(-2 * t);
+    return {
+      transform: "translate(" + dx * t + "px," + y + "px) scale(" + size + ")",
+      opacity: Math.min(1, (1 - t) * 4),
+    };
+  });
+  copy.animate(frames, { duration: 490 }).finished.finally(() => copy.remove());
+}
+function photo(p: Product | undefined, index = 0) {
+  return p?.colors[index]?.image || (index === 0 ? p?.image : undefined);
 }
 type Pick = { id: string; color: number; size: string };
 export default function Room({
@@ -74,6 +154,11 @@ export default function Room({
   function slotSafe() {
     return list.length ? Math.min(...list.map(slot)) : 0;
   }
+  const [height, setHeight] = useState("");
+  const [weight, setWeight] = useState("");
+  const validHeight = +height >= 80 && +height <= 250;
+  const validWeight = +weight >= 15 && +weight <= 350;
+  const last = useRef(0);
   const [picks, set] = useState<Record<number, Pick>>({});
   const items = labels.map((_, j) =>
     list.find((p) => p.id === picks[j]?.id && slot(p) === j),
@@ -119,15 +204,69 @@ export default function Room({
         </button>
       </div>
       <div className="studio">
+        {[0, 1].map((n) => (
+          <div className={"cabinet side" + n} key={n} aria-hidden>
+            {list
+              .filter((p) => slot(p) === 0)
+              .slice(n * 3, n * 3 + 3)
+              .map((p) => (
+                <Hanger key={p.id} i={0} url={photo(p)} />
+              ))}
+          </div>
+        ))}
         <Suspense fallback={<span>3D …</span>}>
-          <Model colors={colors} style={items[0]?.nameUz || ""} ru={ru} />
+          <Model
+            height={validHeight ? +height : 177}
+            weight={validWeight ? +weight : undefined}
+            photos={items.map((p, j) => photo(p, picks[j]?.color))}
+            colors={colors}
+            style={items[0]?.nameUz || ""}
+            ru={ru}
+          />
         </Suspense>
       </div>
       <section>
+        <div className="measure">
+          <label>
+            {ru ? "Рост" : "Bo‘y"}{" "}
+            <input
+              type="number"
+              inputMode="decimal"
+              min="80"
+              max="250"
+              step="any"
+              placeholder="—"
+              value={height}
+              onChange={(e) => setHeight(e.target.value)}
+            />{" "}
+            {ru ? "см" : "sm"}
+          </label>
+          <label>
+            {ru ? "Вес" : "Vazn"}{" "}
+            <input
+              type="number"
+              inputMode="decimal"
+              min="15"
+              max="350"
+              step="any"
+              placeholder="—"
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+            />{" "}
+            {ru ? "кг" : "kg"}
+          </label>
+        </div>
+        {((height && !validHeight) || (weight && !validWeight)) && (
+          <p role="status">
+            {ru
+              ? "Диапазон модели 80–250 см, 15–350 кг"
+              : "Model oralig‘i 80–250 sm, 15–350 kg"}
+          </p>
+        )}
         <p>
           {ru
-            ? "3D передаёт примерный цвет и фасон. Размер не меняет модель."
-            : "3D rang va bichimni taxminan ko‘rsatadi. O‘lcham manekenni o‘zgartirmaydi."}
+            ? "Пропорции и посадка примерные. Данные не сохраняются."
+            : "Tana shakli va kiyim turishi taxminiy. Ma’lumotlar saqlanmaydi."}
         </p>
         <div className="categories">
           {labels.map((l, j) => (
@@ -137,14 +276,36 @@ export default function Room({
             </button>
           ))}
         </div>
-        <div className="rail" key={i}>
+        <div
+          className="rail"
+          key={i}
+          onClickCapture={(e) => {
+            if (i !== 2)
+              swing(
+                (e.target as Element)
+                  .closest("button")
+                  ?.querySelector(".hanger") || null,
+                15,
+              );
+          }}
+          onScroll={(e) => {
+            const el = e.currentTarget,
+              delta = el.scrollLeft - last.current;
+            last.current = el.scrollLeft;
+            if (i === 2 || Math.abs(delta) < 3) return;
+            el.querySelectorAll(".hanger").forEach((h) => {
+              if (!h.getAnimations().length) swing(h, Math.sign(delta) * 9);
+            });
+          }}
+        >
           {list
             .filter((p) => slot(p) === i)
             .map((p) => (
               <button
                 key={p.id}
                 aria-pressed={current === p}
-                onClick={() =>
+                onClick={(e) => {
+                  dress(e.currentTarget, i);
                   update(
                     current === p
                       ? pick
@@ -153,12 +314,13 @@ export default function Room({
                           color: 0,
                           size: p.sizes.length === 1 ? p.sizes[0] : "",
                         },
-                  )
-                }
+                  );
+                }}
               >
                 <Hanger
+                  key={current === p ? pick.color : 0}
                   i={i}
-                  color={current === p ? colors[i] : p.colors[0].hex}
+                  url={photo(p, current === p ? pick.color : 0) || p.image}
                 />
                 <span>{name(p)}</span>
                 <b>{money(p.price)}</b>
