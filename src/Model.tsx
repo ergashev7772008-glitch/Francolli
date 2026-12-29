@@ -1,3 +1,4 @@
+import { fitBody } from "./Proportions";
 import { fabric } from "./StudioPhoto";
 import * as T from "three";
 import { useEffect, useRef, useState } from "react";
@@ -28,24 +29,36 @@ function outfit(
         y = pos.getY(j),
         z = pos.getZ(j);
       const clamp = (n: number) => T.MathUtils.clamp(n, 0.025, 0.975);
-      const back = z < 0;
+      // Keep the front photo on front-facing triangles only. Across the
+      // side seam sample fabric, never stretch the zipper over the back.
+      const tri = j - (j % 3);
+      const back = pos.getZ(tri) + pos.getZ(tri + 1) + pos.getZ(tri + 2) < 0;
       let u = 0.5 + x / 68,
         v = (y - hem) / (153 - hem);
       if (slot === 0) {
         if (sleeve) {
-          const outer = 0.07 + (Math.abs(x) - 27) / 170;
+          const center = 32 - 11 * T.MathUtils.smoothstep(y, 94, 149);
+          const outer = 0.09 - (Math.abs(x) - center) / 135;
           u = x < 0 ? outer : 1 - outer;
-          v = (y - 82) / 72;
+          v = (y - 82) / 93;
         } else {
           u = 0.5 + x / 76;
           v = 0.07 + 0.93 * v;
         }
-        if (back && !sleeve) u = (x < 0 ? 0.24 : 0.76) + x / 400;
+        if (back && !sleeve) {
+          u = 0.295 + x / 380;
+          v = 0.33 + v * 0.38;
+        }
       } else if (slot === 1) {
         u = 0.5 + x / 44;
-        if (legSide && y < 90)
-          u = legSide < 0 ? Math.min(0.34, u) : Math.max(0.66, u);
         v = (y - 6) / 93;
+        if (legSide) {
+          const center = legSide * 10;
+          const local = (x - center) / 75;
+          const blend = T.MathUtils.smoothstep(y, 70, 92);
+          u = T.MathUtils.lerp((legSide < 0 ? 0.22 : 0.78) + local, u, blend);
+        }
+        if (back && y > 72) v = 0.61 + (y - 72) / 200;
       } else if (slot === 2) {
         u = 0.18 + (0.62 * (z + 10)) / 30;
         v = 0.16 + (y - 1) / 20;
@@ -78,7 +91,18 @@ function outfit(
     rows.forEach(([y, w, d, x = 0, z = 0], j) => {
       for (let i = 0; i < 40; i++) {
         const a = (i * Math.PI) / 20;
-        p.push(side * x + w * Math.sin(a), y, z + d * Math.cos(a));
+        // Small longitudinal folds, smoothed out near the neckline.
+        const folds =
+          slot === 0 || slot === 1
+            ? (0.013 * Math.sin(7 * a + y * 0.07) +
+                0.008 * Math.sin(11 * a - y * 0.11)) *
+              (1 - T.MathUtils.smoothstep(y, 130, 148))
+            : 0;
+        p.push(
+          side * x + w * (1 + folds) * Math.sin(a),
+          y,
+          z + d * (1 + folds) * Math.cos(a),
+        );
         const k = j * 40 + i,
           l = j * 40 + ((i + 1) % 40);
         if (j) indices.push(k - 40, l - 40, k, k, l - 40, l);
@@ -96,7 +120,23 @@ function outfit(
   const vest = /jilet/i.test(style),
     long = /palto/i.test(style),
     puff = /puffer/i.test(style);
-  oval(ivory, 0, 165, 0, 9, 12, 10);
+  // Sculpted display head, jaw and ears.
+  cloth(ivory, [
+    [154, 1, 1, 0, 6],
+    [154.6, 3, 4, 0, 5],
+    [156, 5.1, 6.7, 0, 3],
+    [159, 6.8, 8.5, 0, 1],
+    [162, 7.4, 9.5],
+    [165, 7.6, 9.9, 0, -0.6],
+    [168, 7.9, 10, 0, -0.8],
+    [171, 7.6, 9.4, 0, -0.7],
+    [173, 6.8, 8.6, 0, -0.7],
+    [175, 5.4, 6.5, 0, -0.8],
+    [176.5, 3, 3.9],
+    [177, 0, 0],
+  ]);
+  for (const s of [-1, 1]) oval(ivory, 7.45 * s, 163, -0.6, 1, 2.65, 1.65);
+
   cloth(ivory, [
     [140, 7, 7],
     [153, 5, 6],
@@ -117,16 +157,41 @@ function outfit(
         [8, 8, 9, 10],
         [11, 8.1, 9.2, 10],
         [14, 7.8, 9, 10],
+        [37, 8.2, 9.6, 10],
+        [43, 8.6, 10, 10, 1],
+        [45, 8.4, 9.6, 10, 1],
         [46, 8.8, 10, 10, 1],
         [49, 9, 10.5, 10],
-        [78, 10.2, 12, 9],
+        [56, 9, 10, 10],
+        [66, 9.6, 11, 10],
+        [78, 10.15, 12, 10],
         [91, 10.5, 12, 9],
         [99, 9, 10, 8],
       ],
       s,
     );
     slot = -1;
-    oval(ivory, 32 * s, 77, 2, 3.5, 9, 5);
+    cloth(
+      ivory,
+      [
+        [73, 1.8, 3, 31, 3],
+        [75, 2.7, 4.3, 31, 3],
+        [80, 2.6, 4, 32, 2],
+        [85, 2.5, 3, 32, 2],
+      ],
+      s,
+    );
+    for (let f = 0; f < 4; f++)
+      oval(
+        ivory,
+        31 * s,
+        72 + Math.abs(f - 1.4) * 0.8,
+        5.6 - f * 1.8,
+        1.25,
+        4.8,
+        0.94,
+      );
+    oval(ivory, 29.5 * s, 76, 6, 1.55, 3.7, 1.5);
     sleeve = true;
     slot = vest ? -1 : 0;
     cloth(
@@ -136,8 +201,13 @@ function outfit(
         [83, 5, 6, 32, 2],
         [88, 5, 6, 32, 2],
         [89, 6, 7, 32, 2],
+        [98, 6.65, 7.6, 31, 1],
+        [104, 7, 8, 30.4, -0.4],
+        [107, 6.65, 7.5, 30, -1],
         [108, 7, 8, 30, -1],
         [111, 6.8, 8, 30, -1],
+        [116, 7.3, 8.4, 29, -1],
+        [128, 7.8, 9.5, 26],
         [136, 8, 10, 24],
         [141, 7, 9, 22],
         [145, 4, 6, 20],
@@ -156,10 +226,15 @@ function outfit(
     [hem + 1, 22, 15],
     [hem + 5, 22, 15],
     [hem + 6, 23, 15.5],
-    [113, 22, 14],
+    [104, 22.6, 14.4],
+    [108, 22, 14.5],
+    [113, 21.6, 14],
+    [121, 22.7, 14.5],
     [131, 25, 15],
-    [141, 26, 13],
-    [145, 21, 11],
+    [138, 24.8, 14],
+    [141, 24, 13],
+    [144, 21.5, 12],
+    [146, 17, 10],
     [148, 9, 8],
     [153, 8, 8],
     [153, 5, 5],
@@ -190,6 +265,7 @@ export default function Model({
   height,
   weight,
   photos,
+  tints,
   style,
   ru,
 }: {
@@ -197,13 +273,14 @@ export default function Model({
   height: number;
   weight?: number;
   photos: (string | undefined)[];
+  tints: (string | undefined)[];
   style: string;
   ru: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const api = useRef<{
     paint: (g: T.BufferGeometry, maps: (T.Texture | null)[]) => void;
-    resize: (h: number, w: number) => void;
+    resize: (h: number, w: number | undefined, zoom: boolean) => void;
     turn: (n: number) => void;
   } | null>(null);
   const [failed, fail] = useState(false);
@@ -220,10 +297,10 @@ export default function Model({
       fail(true);
       return;
     }
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+    renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, 1.65), 2.5));
     const scene = new T.Scene(),
       cam = new T.OrthographicCamera(-100, 100, 100, -100, 1, 800);
-    cam.position.set(0, 118, 390);
+    cam.position.set(0, 89, 390);
     cam.lookAt(0, 89, 0);
     const mesh = new T.Mesh(
       new T.BufferGeometry(),
@@ -237,7 +314,7 @@ export default function Model({
           }),
       ),
     );
-    mesh.rotation.y = -0.08;
+    mesh.rotation.y = 0;
     const key = new T.DirectionalLight(0xfff6ea, 2.25);
     key.position.set(-4, 6, 4);
     const rim = new T.DirectionalLight(0xffffff, 2);
@@ -254,24 +331,46 @@ export default function Model({
     function request() {
       if (!frame) frame = requestAnimationFrame(draw);
     }
-    const observer = new ResizeObserver(() => {
+    let stature = 177,
+      mass: number | undefined,
+      closeUp = false;
+    function layout() {
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
-      renderer.setSize(w, h, false);
-      const half = Math.max(98, (56 * h) / w);
-      cam.top = half;
-      cam.bottom = -half;
-      cam.right = (half * w) / h;
+      const span = Math.max(206, stature + 18);
+      const size = mesh.geometry.boundingBox?.getSize(new T.Vector3());
+      const requiredWidth = (size ? Math.max(size.x, size.z) : 80) + 8;
+      const visible = Math.max(
+        closeUp ? stature * 0.5 : span,
+        (requiredWidth * h) / w,
+      );
+      el.parentElement?.style.setProperty(
+        "--ruler",
+        (100 * stature) / visible + "%",
+      );
+      cam.top = visible * (closeUp ? 0.5 : 0.95);
+      cam.bottom = cam.top - visible;
+      cam.right = (visible * w) / h / 2;
       cam.left = -cam.right;
+      cam.position.y = closeUp ? stature * 0.615 : 0;
       cam.updateProjectionMatrix();
+
       request();
+    }
+    const observer = new ResizeObserver(() => {
+      if (!el.clientWidth || !el.clientHeight) return;
+      renderer.setSize(el.clientWidth, el.clientHeight, false);
+      layout();
     });
     observer.observe(el);
     api.current = {
-      resize(h, w) {
-        mesh.scale.set(w, h, w);
-        request();
+      resize(h, w, zoom) {
+        stature = h;
+        mass = w;
+        closeUp = zoom;
+        fitBody(mesh.geometry, stature, mass);
+        layout();
       },
       paint(g, maps) {
         maps.forEach((map, j) => {
@@ -282,7 +381,8 @@ export default function Model({
         });
         mesh.geometry.dispose();
         mesh.geometry = g;
-        request();
+        fitBody(g, stature, mass);
+        layout();
       },
       turn(n) {
         target += n;
@@ -336,24 +436,19 @@ export default function Model({
     };
   }, []);
   const [a, b, c] = colors;
+  const [zoom, setZoom] = useState(false);
+
   useEffect(() => {
-    const h = T.MathUtils.clamp(1 + (height - 177) / 355, 0.76, 1.035);
-    const w = weight
-      ? T.MathUtils.clamp(
-          Math.pow(((weight / 72) * 177) / height, 0.38),
-          0.78,
-          1.34,
-        )
-      : 1;
-    api.current?.resize(h, w);
-  }, [height, weight]);
+    api.current?.resize(height, weight, zoom);
+  }, [height, weight, zoom]);
   const [top, pants, shoes] = photos;
+  const [ta, tb, tc] = tints;
   useEffect(() => {
     let active = true;
-    const prepare = async (url?: string) => {
+    const prepare = async (url: string | undefined, index: number) => {
       if (!url) return null;
       try {
-        return await fabric(url);
+        return await fabric(url, [ta, tb, tc][index]);
       } catch {
         return null;
       }
@@ -372,7 +467,7 @@ export default function Model({
     return () => {
       active = false;
     };
-  }, [a, b, c, style, top, pants, shoes]);
+  }, [a, b, c, style, top, pants, shoes, ta, tb, tc]);
   return failed ? (
     <p>
       {ru
@@ -382,9 +477,32 @@ export default function Model({
   ) : (
     <>
       <canvas ref={canvas} aria-label={ru ? "Манекен" : "Maneken"} />
+      {!zoom && (
+        <div
+          className="scaleLine"
+          aria-hidden
+          style={{
+            height: "var(--ruler)",
+            backgroundSize: "100% " + 1000 / height + "%",
+          }}
+        >
+          <b>
+            {height} {ru ? "см" : "sm"}
+          </b>
+        </div>
+      )}
+      <button
+        className="detailZoom"
+        aria-pressed={zoom}
+        onClick={() => setZoom(!zoom)}
+      >
+        {zoom ? (ru ? "Весь рост" : "To‘liq") : ru ? "Увеличить" : "Yaqinroq"}{" "}
+        {zoom ? "−" : "+"}
+      </button>
       {[-1, 1].map((s) => (
         <button
           key={s}
+          className="rotateBody"
           aria-label={
             s < 0 ? (ru ? "Влево" : "Chapga") : ru ? "Вправо" : "O‘ngga"
           }
@@ -393,7 +511,7 @@ export default function Model({
           {s < 0 ? "↶" : "↷"}
         </button>
       ))}
-      <small>
+      <small hidden={zoom}>
         {ru ? "Проведите для поворота" : "Aylantirish uchun suring"} · 360°
       </small>
     </>

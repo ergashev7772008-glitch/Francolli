@@ -10,7 +10,7 @@ export function studioPhoto(url: string) {
     image.onload = () => {
       try {
         const canvas = document.createElement("canvas");
-        const scale = Math.min(1, 768 / Math.max(image.width, image.height));
+        const scale = Math.min(1, 1400 / Math.max(image.width, image.height));
         const w = (canvas.width = Math.round(image.width * scale)),
           h = (canvas.height = Math.round(image.height * scale));
         const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -61,7 +61,7 @@ export function studioPhoto(url: string) {
   return task;
 }
 // Extend the fabric at cut edges into the unphotographed seams.
-export async function fabric(url: string) {
+export async function fabric(url: string, tint?: string) {
   const src = await studioPhoto(url);
   const out = document.createElement("canvas");
   const w = (out.width = src.width),
@@ -95,6 +95,19 @@ export async function fabric(url: string) {
       p[i + 2] = source[from + 2];
       p[i + 3] = 255;
     }
+  // When a variant has no photo, preserve highlights and weave in the base garment.
+  if (tint && /^#[a-f0-9]{6}$/i.test(tint)) {
+    const rgb = [1, 3, 5].map((n) => parseInt(tint.slice(n, n + 2), 16));
+    let sum = 0;
+    for (let i = 0; i < p.length; i += 4)
+      sum += p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11;
+    const mean = Math.max(1, (sum * 4) / p.length);
+    for (let i = 0; i < p.length; i += 4) {
+      const luminance = p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11;
+      for (let c = 0; c < 3; c++)
+        p[i + c] = rgb[c] * (luminance / mean) ** 0.78;
+    }
+  }
   ctx.putImageData(pixels, 0, 0);
   return out;
 }

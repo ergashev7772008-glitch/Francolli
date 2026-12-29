@@ -154,6 +154,7 @@ export default function Room({
   function slotSafe() {
     return list.length ? Math.min(...list.map(slot)) : 0;
   }
+  const photoDialog = useRef<HTMLDialogElement>(null);
   const [height, setHeight] = useState("");
   const [weight, setWeight] = useState("");
   const validHeight = +height >= 80 && +height <= 250;
@@ -197,6 +198,28 @@ export default function Room({
       onCancel={close}
       aria-labelledby="roomtitle"
     >
+      <dialog
+        className="photoZoom"
+        ref={photoDialog}
+        aria-label={ru ? "Фото товара" : "Mahsulot surati"}
+        onCancel={(e) => e.stopPropagation()}
+      >
+        <button
+          onClick={() => photoDialog.current?.close()}
+          aria-label={ru ? "Закрыть" : "Yopish"}
+        >
+          ×
+        </button>
+        {current && (
+          <>
+            <img
+              src={current.colors[pick.color]?.image || current.image}
+              alt={name(current)}
+            />
+            <p>{name(current)}</p>
+          </>
+        )}
+      </dialog>
       <div className="fitTitle">
         <h2 id="roomtitle">{ru ? "Примерочная" : "Kiyinish xonasi"}</h2>
         <button onClick={close} aria-label={ru ? "Закрыть" : "Yopish"}>
@@ -218,7 +241,10 @@ export default function Room({
           <Model
             height={validHeight ? +height : 177}
             weight={validWeight ? +weight : undefined}
-            photos={items.map((p, j) => photo(p, picks[j]?.color))}
+            photos={items.map((p, j) => photo(p, picks[j]?.color) || p?.image)}
+            tints={items.map((p, j) =>
+              p && !photo(p, picks[j]?.color) ? colors[j] : undefined,
+            )}
             colors={colors}
             style={items[0]?.nameUz || ""}
             ru={ru}
@@ -235,7 +261,7 @@ export default function Room({
               min="80"
               max="250"
               step="any"
-              placeholder="—"
+              placeholder="177"
               value={height}
               onChange={(e) => setHeight(e.target.value)}
             />{" "}
@@ -265,8 +291,8 @@ export default function Room({
         )}
         <p>
           {ru
-            ? "Пропорции и посадка примерные. Данные не сохраняются."
-            : "Tana shakli va kiyim turishi taxminiy. Ma’lumotlar saqlanmaydi."}
+            ? "Рост и вес меняют фигуру манекена. Посадка примерная."
+            : "Bo‘y va vazn manekenni o‘zgartiradi. Kiyimning turishi taxminiy."}
         </p>
         <div className="categories">
           {labels.map((l, j) => (
@@ -332,10 +358,16 @@ export default function Room({
         {current ? (
           <div className="choice">
             {(current.colors[pick.color]?.image || current.image) && (
-              <img
-                alt=""
-                src={current.colors[pick.color]?.image || current.image}
-              />
+              <button
+                className="originalPhoto"
+                onClick={() => photoDialog.current?.showModal()}
+              >
+                <img
+                  alt={name(current)}
+                  src={current.colors[pick.color]?.image || current.image}
+                />
+                {ru ? "Фото" : "Asl surat"} ↗
+              </button>
             )}
             <div>
               <strong>{name(current)}</strong>
