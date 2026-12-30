@@ -19,16 +19,24 @@ export class SoftwareStudio {
     if (!ctx) throw Error("Canvas unavailable");
     this.ctx = ctx;
   }
-  setPixelRatio(_ratio: number) {}
+  private ratio = 1;
+  setPixelRatio(ratio: number) {
+    const next = Math.min(2, ratio);
+    if (next === this.ratio) return;
+    const width = this.w / this.ratio,
+      height = this.h / this.ratio;
+    this.ratio = next;
+    this.setSize(width, height, false);
+  }
   getPixelRatio() {
-    return 1;
+    return this.ratio;
   }
   setSize(w: number, h: number, _css: boolean) {
-    this.w = this.canvas.width = w;
-    this.h = this.canvas.height = h;
+    this.w = this.canvas.width = Math.round(w * this.ratio);
+    this.h = this.canvas.height = Math.round(h * this.ratio);
   }
   getSize(v: Vector2) {
-    return v.set(this.w, this.h);
+    return v.set(this.w / this.ratio, this.h / this.ratio);
   }
   setClearColor(_color: number, alpha: number) {
     this.opaque = !!alpha;

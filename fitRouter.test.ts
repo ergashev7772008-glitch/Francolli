@@ -90,6 +90,7 @@ import {
   cloudflare,
   freeEditors,
   frame,
+  description,
   openRouter,
   tryProviders,
   type Outfit,
@@ -335,4 +336,75 @@ test("Cloud failures suggest a retry, with no device-rendering claim", () => {
     assert.match(fitProblem(state, false), /urinib/);
     assert.doesNotMatch(fitProblem(state, false), /qurilma/i);
   }
+});
+
+test("Cloudflare spends one output megapixel on a full studio portrait", async (context) => {
+  const requests: string[] = [];
+  context.mock.method(
+    globalThis,
+    "fetch",
+    async (_: string, opts: RequestInit) => {
+      const body = opts.body as FormData;
+      requests.push(body.get("width") + "x" + body.get("height"));
+      assert.match(String(body.get("prompt")), /same fully clothed faceless/);
+      assert.match(String(body.get("prompt")), /Correct stretched textures/);
+      assert.match(String(body.get("prompt")), /Image 3: footwear/);
+      return Response.json({ success: true, result: { image: "/9j/" } });
+    },
+  );
+  const result = await cloudflare(sample, "id", "token")(signal);
+  assert.equal(result.state, "done");
+  assert.deepEqual(requests, ["832x1248"]);
+});
+
+test("Only an explicit dimension rejection retries the smaller portrait", async (context) => {
+  const requests: string[] = [];
+  context.mock.method(
+    globalThis,
+    "fetch",
+    async (_: string, opts: RequestInit) => {
+      const body = opts.body as FormData;
+      requests.push(body.get("width") + "x" + body.get("height"));
+      if (requests.length === 1)
+        return Response.json(
+          { errors: [{ message: "height must be <= 1024" }] },
+          { status: 400 },
+        );
+      return Response.json({ success: true, result: { image: "/9j/" } });
+    },
+  );
+  const result = await cloudflare(sample, "id", "token")(signal);
+  assert.equal(result.state, "done");
+  assert.deepEqual(requests, ["832x1248", "688x1024"]);
+});
+
+test("Mannequin safety rejections are final even when dimensions are mentioned", async (context) => {
+  let calls = 0;
+  context.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return Response.json(
+      { errors: [{ message: "Content policy violation at height 1248" }] },
+      { status: 400 },
+    );
+  });
+  const result = await cloudflare(sample, "id", "token")(signal);
+  assert.equal(result.state, "safety");
+  assert.equal(calls, 1);
+});
+
+test("Studio edits follow the 3D viewing angle without changing the photo prompt", () => {
+  assert.match(
+    description({ ...sample, angle: 45 }),
+    /front view facing the right/,
+  );
+  assert.match(description({ ...sample, angle: 180 }), /Back view/);
+  assert.match(
+    description({ ...sample, angle: 270 }),
+    /Side profile facing left/,
+  );
+  assert.match(description({ ...sample, angle: 359 }), /Front view/);
+  assert.doesNotMatch(
+    description({ ...sample, source: "photo", angle: 180 }),
+    /Back view/,
+  );
 });

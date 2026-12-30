@@ -67,6 +67,7 @@ export default async function handler(
   const {
     person,
     aspect,
+    angle,
     items,
     action,
     source = "photo",
@@ -82,6 +83,8 @@ export default async function handler(
     !["photo", "mannequin"].includes(source) ||
     "model" in req.body ||
     "paid" in req.body ||
+    (angle !== undefined &&
+      (!Number.isInteger(angle) || angle < 0 || angle >= 360)) ||
     !jpeg(person) ||
     !Array.isArray(items) ||
     !items.length ||
@@ -107,7 +110,7 @@ export default async function handler(
   recent.set(client, [...hits, now]);
   active++;
   try {
-    const outfit = { person, items, source, aspect };
+    const outfit = { person, items, source, aspect, angle };
     const providers = [];
     if (status.configured && account && token)
       providers.push(cloudflare(outfit, account, token));

@@ -1,7 +1,8 @@
 // Trim the white studio surround once per source. Keep processing on this device.
 const photos = new Map<string, Promise<HTMLCanvasElement>>();
-export function studioPhoto(url: string) {
-  const cached = photos.get(url);
+export function studioPhoto(url: string, keepCollar = false) {
+  const key = keepCollar ? "shirt:" + url : url;
+  const cached = photos.get(key);
   if (cached) return cached;
   const task = new Promise<HTMLCanvasElement>((resolve, reject) => {
     const image = new Image();
@@ -46,6 +47,16 @@ export function studioPhoto(url: string) {
               crop.data[n + 1],
               crop.data[n + 2],
             );
+            if (keepCollar) {
+              const x = (n / 4) % crop.width,
+                y = Math.floor(n / 4 / crop.width);
+              if (
+                Math.abs(x / crop.width - 0.5) < 0.115 &&
+                y / crop.height < 0.48 &&
+                y > 0.045 * crop.height
+              )
+                continue;
+            }
             if (white > 210) crop.data[n + 3] = Math.max(0, (244 - white) * 7);
           }
         }
@@ -60,15 +71,18 @@ export function studioPhoto(url: string) {
     image.src = url;
   });
   if (photos.size >= 32) photos.delete(photos.keys().next().value!);
-  photos.set(url, task);
+  photos.set(key, task);
   task.catch(() => {
-    if (photos.get(url) === task) photos.delete(url);
+    if (photos.get(key) === task) photos.delete(key);
   });
   return task;
 }
 // Extend the fabric at cut edges into the unphotographed seams.
 export async function fabric(url: string, tint?: string) {
-  const src = await studioPhoto(url);
+  const src = await studioPhoto(
+    url,
+    /prod_(taupe_knit_blazer|terracotta_puffer)\.jpg$/.test(url),
+  );
   const out = document.createElement("canvas");
   const w = (out.width = src.width),
     h = (out.height = src.height);
@@ -90,7 +104,8 @@ export async function fabric(url: string, tint?: string) {
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      if (usable(i)) continue;
+      // Keep the light stripes, stitching and buttons inside the garment.
+      if (source[i + 3] > 225) continue;
       const sample =
         (Math.floor(h * 0.39 + y * 0.16) * w +
           Math.floor(w * 0.24 + x * 0.08)) *

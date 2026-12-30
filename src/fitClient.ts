@@ -40,6 +40,7 @@ export async function requestFit(
   colors: string[],
   source: "photo" | "mannequin",
   signal: AbortSignal,
+  angle?: number,
 ) {
   if (!navigator.onLine) throw Error("offline");
   const base = new Image();
@@ -70,7 +71,14 @@ export async function requestFit(
       typeof AbortSignal.timeout === "function"
         ? AbortSignal.any([signal, AbortSignal.timeout(110000)])
         : signal,
-    body: JSON.stringify({ action: "try-on", source, person, items, aspect }),
+    body: JSON.stringify({
+      action: "try-on",
+      source,
+      person,
+      items,
+      aspect,
+      angle,
+    }),
   });
   if (!r.ok || !r.headers.get("content-type")?.startsWith("image/")) {
     const problem = await r.json().catch(() => ({}));

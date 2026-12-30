@@ -1009,3 +1009,112 @@
     width: auto;
   }
 }
+
+.studio .renderFit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.studio .studioResult {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: #f4f1ec;
+}
+.studio .studioPortrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.studio .studioResult :is(a, button, dialog) {
+  pointer-events: auto;
+}
+.studio:has(.studioResult) .rotateBody {
+  z-index: 4;
+  background: #fffffff0;
+  box-shadow: 0 2px 10px #231b131a;
+}
+.studio:has(.studioResult) :is(.detailZoom, .scaleLine, small) {
+  display: none;
+}
+.studio .studioResult :is(.backToModel, .expandFit),
+.studio .studioCaption a {
+  display: grid;
+  place-items: center;
+  top: 10px;
+  color: #302921;
+  background: #fffef9f5;
+  box-shadow: 0 2px 10px #231b1314;
+  font: 600 13px system-ui;
+  height: 44px;
+  border-radius: 24px;
+}
+.studio .studioResult .backToModel {
+  left: 10px;
+  width: auto;
+  padding: 0 14px;
+}
+.studio .studioResult .expandFit {
+  left: auto;
+  right: 10px;
+}
+.studioCaption {
+  position: absolute;
+  bottom: 8px;
+  inset-inline: 10px;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+}
+.studioCaption span {
+  max-width: 33%;
+  font: 500 11px/1.4 system-ui;
+  color: #483f37;
+  background: #fffef9e6;
+  padding: 5px 8px;
+  border-radius: 8px;
+}
+.studio .studioCaption a {
+  width: 44px;
+}
+.studio .portraitViewer {
+  margin: auto;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: #1e1c19;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.studio .portraitViewer button:first-child {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  left: auto;
+  top: max(12px, env(safe-area-inset-top));
+  display: grid;
+  place-items: center;
+  background: #fff;
+}
+.studio .portraitViewer button:last-child {
+  display: block;
+  position: static;
+  width: 100%;
+  height: 100%;
+  background: none;
+  cursor: zoom-in;
+  border-radius: 0;
+}
+.studio .portraitViewer button[aria-pressed=true] {
+  width: max(100%, min(1400px, 170vw));
+  height: max(160dvh, 145vw);
+  cursor: zoom-out;
+}
+.portraitViewer img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
