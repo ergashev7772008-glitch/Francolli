@@ -7,7 +7,7 @@ import type {
 } from "three";
 
 // Orthographic rasterizer for the fitting room on devices without WebGL2.
-// The model only rotates around Y, and uses unindexed, textured triangles.
+// The front-facing model uses unindexed, textured triangles.
 export class SoftwareStudio {
   private ctx: CanvasRenderingContext2D;
   private w = 1;

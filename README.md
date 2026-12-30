@@ -21,9 +21,9 @@ View your app in AI Studio: https://ai.studio/apps/48d66810-c971-4e2d-9fb0-33561
 
 ## Francolli virtual fitting room
 
-Open `/#try-on` or choose **Kiyinish xonasi** from the menu. Use HTTPS or localhost for camera access. Choose a front-facing, fully clothed photo with the shoes visible. The 3D mannequin can be rotated before capturing the selected angle. Product photos work best against a neutral background. The result is an approximation and does not predict sizing.
+Open `/#try-on` or choose **Kiyinish xonasi** from the menu. Use HTTPS or localhost for camera access. Choose a front-facing, fully clothed photo with the shoes visible. The mannequin stays front-facing. Height and weight adjust its proportions. Product photos work best against a neutral background. The result is an approximation and does not predict sizing.
 
-Both modes call the same cloud-only endpoint. Selecting a photo or changing clothes does not send a try-on request. **Kiyib ko‘rish** submits the photo. In the 3D room, **AI bilan moslash** sends a full-body render at the chosen angle and the selected catalog images. The default front view uses a pre-rendered Cloudflare portrait of the formal outfit. Rotation returns to live geometry. Up to eight generated mannequin views are reused in page memory by clothing, color, measurements and angle. Configured services may process these images under their own terms. The function does not store them and returns non-cacheable responses. The camera stream stops on capture, cancellation or exit.
+Both modes call the same cloud-only endpoint. Selecting a photo or changing clothes does not send a try-on request. **Kiyib ko‘rish** submits the photo. In the 3D room, **AI bilan moslash** sends a full-body render from the front and the selected catalog images. The default front view uses a pre-rendered Cloudflare portrait of the formal outfit. Up to eight generated mannequin views are reused in page memory by clothing, color, and measurements. Configured services may process these images under their own terms. The function does not store them and returns non-cacheable responses. The camera stream stops on capture, cancellation or exit.
 
 ### Cloud rendering on Vercel
 

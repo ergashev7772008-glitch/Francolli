@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Heart, Minus, Plus, ShieldCheck, Truck, X } from 'lucide-react';
+import { departmentLabel, fittingSlot } from '../departments';
+import { Heart, Minus, Plus, ShieldCheck, Shirt, Truck, X } from 'lucide-react';
 import { TRANSLATIONS, type Lang } from '../i18n/translations';
 import type { Product, ProductColor } from '../types';
 import { formatUZS } from '../utils/format';
@@ -12,6 +13,7 @@ interface ProductDetailModalProps {
   isFavorite: boolean;
   onToggleFavorite: (productId: string) => void;
   onClose: () => void;
+  onTry: (product: Product, color: ProductColor, size: string) => void;
   onAddToCart: (
     product: Product,
     size: string,
@@ -29,6 +31,7 @@ export function ProductDetailModal({
   onToggleFavorite,
   onClose,
   onAddToCart,
+  onTry,
 }: ProductDetailModalProps) {
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [selectedColor, setSelectedColor] = useState<ProductColor | null>(null);
@@ -58,8 +61,7 @@ export function ProductDetailModal({
 
   const t = TRANSLATIONS[lang];
   const name = lang === 'ru' ? product.nameRu : product.nameUz;
-  const categoryLabel =
-    lang === 'ru' ? product.categoryLabelRu : product.categoryLabelUz;
+  const categoryLabel = departmentLabel(product, lang);
   const tag = lang === 'ru' ? product.tagRu : product.tagUz;
   const fabric = lang === 'ru' ? product.fabricRu : product.fabricUz;
   const fit = lang === 'ru' ? product.fitRu : product.fitUz;
@@ -265,6 +267,14 @@ export function ProductDetailModal({
               </button>
             </div>
 
+            {!isOutOfStock && fittingSlot(product) >= 0 && (
+              <button type="button" className="tryProduct" onClick={() => {
+                onClose();
+                onTry(product, activeColor, selectedSize);
+              }}>
+                <Shirt size={16} />{lang === 'ru' ? 'Примерить' : 'Kiyib ko‘rish'}
+              </button>
+            )}
             <div className="mt-6 space-y-2 border-t border-stone-200 pt-4 text-xs text-stone-600">
               <p>
                 <span className="font-medium text-stone-900">

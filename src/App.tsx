@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   ArrowRight,
   Clock,
+  House,
+  LayoutGrid,
   ExternalLink,
   Heart,
   MapPin,
@@ -18,7 +20,6 @@ import { AdminPanel, type LiveStorePayload } from './components/AdminPanel';
 import { AtelierGarmentGraphic } from './components/AtelierGarmentGraphic';
 import { CartCheckoutDrawer } from './components/CartCheckoutDrawer';
 import { FavoritesDrawer } from './components/FavoritesDrawer';
-import { LanguageToggle3D } from './components/LanguageToggle3D';
 import { ProductCard } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import {
@@ -30,10 +31,11 @@ import {
 import { TRANSLATIONS, type Lang } from './i18n/translations';
 import type {
   CartItem,
-  CategoryKey,
   Product,
   ProductColor,
 } from './types';
+import { catalogFilter, departments, matches, type Filter } from './departments';
+import './storefront.css';
 import { formatUZS } from './utils/format';
 
 const CART_STORAGE_KEY = 'francolli_cart_v1';
@@ -42,14 +44,32 @@ const LANG_STORAGE_KEY = 'francolli_lang_v1';
 
 type PageView = 'home' | 'category' | 'favorites' | 'cart' | 'admin';
 
+function pageFor(hash: string): PageView {
+  if (hash === '#catalog' || hash.startsWith('#catalog/')) return 'category';
+  if (hash === '#favorites') return 'favorites';
+  if (hash === '#cart') return 'cart';
+  if (hash === '#admin') return 'admin';
+  return 'home';
+}
+
 const Room = lazy(() => import('./Room'));
 export default function App() {
   const [room, setRoom] = useState(() => location.hash === '#try-on');
+  const [initialPick, setInitialPick] = useState<{id: string; color: number; size: string} | undefined>(() => history.state?.pick);
+  function openRoom(product?: Product, color?: ProductColor, size = '') {
+    const pick = product && {
+      id: product.id,
+      color: Math.max(0, product.colors.findIndex(c => c.nameUz === color?.nameUz)),
+      size,
+    };
+    history.pushState({ fitting: true, pick }, '', '#try-on');
+    setInitialPick(pick);
+    setRoom(true);
+  }
   function closeRoom() {
     setRoom(false);
-    if (location.hash === '#try-on') {
-      history.replaceState(null, '', location.pathname + location.search);
-    }
+    if (history.state?.fitting) history.back();
+    else history.replaceState(null, '', location.pathname + location.search);
   }
   const [lang, setLang] = useState<Lang>(() => {
     try {
@@ -60,18 +80,14 @@ export default function App() {
     }
   });
 
-  const [activeView, setActiveView] = useState<PageView>(() =>
-    typeof window !== 'undefined' && window.location.hash === '#admin'
-      ? 'admin'
-      : 'home'
-  );
+  const [activeView, setActiveView] = useState<PageView>(() => pageFor(location.hash));
   const [liveStore, setLiveStore] = useState<LiveStorePayload>({
     version: 0,
     products: PRODUCTS,
     categories: DEFAULT_CATEGORY_CARDS,
     settings: DEFAULT_STORE_SETTINGS,
   });
-  const [categoryFilter, setCategoryFilter] = useState<CategoryKey>('all');
+  const [categoryFilter, setCategoryFilter] = useState<Filter>(() => catalogFilter(location.hash));
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>(
     'featured'
@@ -156,11 +172,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const handleHashChange = () => {
-      setRoom(location.hash === '#try-on');
-      if (window.location.hash === '#admin') {
-        setActiveView('admin');
+    const handleHashChange = (event: HashChangeEvent) => {
+      const hash = location.hash;
+      setRoom(hash === '#try-on');
+      if (hash === '#try-on') {
+        setInitialPick(history.state?.pick);
+        return;
       }
+      if (new URL(event.oldURL).hash !== '#try-on') setSearchQuery('');
+      setActiveView(pageFor(hash));
+      setCategoryFilter(catalogFilter(hash));
+      setSelectedProduct(null);
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -299,20 +321,14 @@ export default function App() {
     }, 2000);
   };
 
-  const navigateTo = (view: PageView, category?: CategoryKey) => {
-    if (category !== undefined) {
-      setCategoryFilter(category);
-      setSearchQuery('');
-    }
-    if (view !== 'admin' && window.location.hash === '#admin') {
-      window.history.replaceState(
-        null,
-        '',
-        window.location.pathname + window.location.search
-      );
-    }
+  const navigateTo = (view: PageView, category: Filter = 'all') => {
+    const hash = view === 'category' ? '#catalog' + (category === 'all' ? '' : '/' + category)
+      : view === 'home' ? '' : '#' + view;
+    if (hash !== location.hash) history.pushState(null, '', location.pathname + location.search + hash);
+    setCategoryFilter(category);
+    setSearchQuery('');
     setActiveView(view);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
   const visibleProducts = useMemo(
@@ -323,11 +339,7 @@ export default function App() {
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = visibleProducts.filter((p) => {
-      if (categoryFilter === 'new') {
-        if (!p.isNewCollection) return false;
-      } else if (categoryFilter !== 'all' && p.category !== categoryFilter) {
-        return false;
-      }
+      if (!matches(p, categoryFilter)) return false;
 
       if (q) {
         const hay =
@@ -373,25 +385,28 @@ export default function App() {
           title: lang === 'ru' ? cat.titleRu : cat.titleUz,
           subtitle: lang === 'ru' ? cat.subtitleRu : cat.subtitleUz,
           image: cat.image,
-          count:
-            cat.key === 'new'
-              ? visibleProducts.filter((p) => p.isNewCollection).length
-              : visibleProducts.filter((p) => p.category === cat.key).length,
+          count: visibleProducts.filter(p => matches(p, cat.key)).length,
         })),
     [liveStore.categories, visibleProducts, lang]
   );
 
-  const filterTabs: { key: CategoryKey; label: string }[] = [
-    { key: 'all', label: t.catalog.tabs.all },
-    { key: 'new', label: t.catalog.tabs.new },
-    { key: 'clothing', label: t.catalog.tabs.clothing },
-    { key: 'footwear', label: t.catalog.tabs.footwear },
-    { key: 'accessories', label: t.catalog.tabs.accessories },
-  ];
-
-  const activeCategoryTitle =
-    filterTabs.find((tab) => tab.key === categoryFilter)?.label ||
-    t.catalog.title;
+  const ru = lang === 'ru';
+  const homeLabel = ru ? 'Главная' : 'Bosh sahifa';
+  const catalogLabel = ru ? 'Каталог' : 'Katalog';
+  const fittingLabel = ru ? 'Примерочная' : 'Kiyinish xonasi';
+  const categoryTitle = categoryFilter === 'accessories'
+    ? (ru ? 'Головные уборы и аксессуары' : 'Bosh kiyimlar va aksessuarlar')
+    : categoryFilter === 'clothing' || categoryFilter === 'new'
+      ? t.catalog.tabs[categoryFilter]
+      : departments.find(d => d.key === categoryFilter)?.[lang] ?? catalogLabel;
+  const shopping = activeView === 'category';
+  const mobileNav = [
+    {view: 'home', label: homeLabel, icon: House},
+    {view: 'category', label: catalogLabel, icon: LayoutGrid},
+    {view: 'room', label: ru ? 'Примерка' : 'Kiyinish', icon: Shirt},
+    {view: 'favorites', label: ru ? 'Избранное' : 'Sevimli', icon: Heart, count: favorites.length},
+    {view: 'cart', label: t.nav.cart, icon: ShoppingBag, count: totalBagCount},
+  ] as const;
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#141413]">
@@ -411,186 +426,60 @@ export default function App() {
           </span>
         </div>
       )}
-      {/* Top Bar Contract: Brand — Department Nav Links — 3D Language Toggle + Bag CTA */}
-      <header className="sticky top-0 z-40 border-b border-stone-200 bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-2 px-2 py-3 sm:gap-3 sm:px-4 xl:gap-8 xl:px-8">
-          <button
-            type="button"
-            onClick={() => navigateTo('home')}
-            className="group flex items-center gap-2.5 max-[470px]:flex-col max-[470px]:gap-0 text-left whitespace-nowrap shrink-0"
-          >
-            <span className="h-9 w-12 shrink-0 overflow-hidden border border-stone-200 bg-[#0D0D0D]">
-              <img
-                src={BRAND_LOGO_URL}
-                alt="FRANCOLLI PREMIUM"
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover object-[50%_55%]"
-              />
-            </span>
-            <span
-              onClick={handleBrandSecretClick}
-              className="font-display text-lg font-bold tracking-tight text-stone-950 transition-colors group-hover:text-[#D9480F] max-[470px]:text-[9px] max-[470px]:leading-tight sm:text-xl select-none"
-            >
+      <header className="shopHeader">
+        <div className="shopBar">
+          <button className="wordmark" onClick={() => navigateTo('home')} aria-label={homeLabel}>
+            <img src={BRAND_LOGO_URL} alt="" />
+            <span onClick={e => {
+              handleBrandSecretClick(e);
+              if (brandClickCountRef.current > 0) navigateTo('home');
+            }}>
               {storeSettings.brand || t.brand}
             </span>
           </button>
-
-          <nav className="hidden items-center gap-4 text-sm font-medium text-stone-600 xl:gap-6 lg:flex">
-            <button
-              type="button"
-              onClick={() => navigateTo('category', 'all')}
-              className={`transition-colors whitespace-nowrap shrink-0 ${
-                activeView === 'category'
-                  ? 'font-semibold text-[#D9480F]'
-                  : 'hover:text-[#D9480F]'
-              }`}
-            >
-              {t.nav.products}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('favorites')}
-              className={`transition-colors whitespace-nowrap shrink-0 ${
-                activeView === 'favorites'
-                  ? 'font-semibold text-[#D9480F]'
-                  : 'hover:text-[#D9480F]'
-              }`}
-            >
-              {t.nav.favorites}
-              {favorites.length > 0 && (
-                <span className="ml-1 font-mono text-xs text-[#D9480F] tabular-nums">
-                  ({favorites.length})
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('cart')}
-              className={`transition-colors whitespace-nowrap shrink-0 ${
-                activeView === 'cart'
-                  ? 'font-semibold text-[#D9480F]'
-                  : 'hover:text-[#D9480F]'
-              }`}
-            >
-              {t.nav.cart}
-              {totalBagCount > 0 && (
-                <span className="ml-1 font-mono text-xs text-[#D9480F] tabular-nums">
-                  ({totalBagCount})
-                </span>
-              )}
-            </button>
-            {activeView !== 'admin' && (
-              <a href="#try-on" className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-[#ab3b11] hover:underline">
-                <Shirt className="hidden h-4 w-4 sm:inline" aria-hidden />
-                {lang === 'ru' ? 'Примерочная' : 'Kiyinish xonasi'}
-              </a>
-            )}
+          <nav className="desktopLinks" aria-label={ru ? 'Меню' : 'Menyu'}>
+            <button aria-current={activeView === 'home' ? 'page' : undefined} onClick={() => navigateTo('home')}>{homeLabel}</button>
+            <button aria-current={shopping ? 'page' : undefined} onClick={() => navigateTo('category')}>{catalogLabel}</button>
+            {activeView !== 'admin' && <button onClick={() => openRoom()}><Shirt size={18}/>{fittingLabel}</button>}
           </nav>
-
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 max-[355px]:gap-1 max-[355px]:[&>button]:px-1.5 max-[355px]:[&>a]:px-1.5">
-            <a
-              href={storeSettings.telHref}
-              aria-label={t.callLabel}
-              className="inline-flex h-10 items-center gap-1.5 border border-stone-200 bg-white px-2.5 text-xs font-medium text-stone-900 transition-colors hover:border-[#D9480F] hover:text-[#D9480F] xl:px-3 whitespace-nowrap shrink-0"
-            >
-              <Phone className="h-3.5 w-3.5 text-[#D9480F]" />
-              <span className="hidden font-mono tabular-nums xl:inline">
-                {storeSettings.phone}
-              </span>
-            </a>
-
-            <LanguageToggle3D lang={lang} onChange={setLang} />
-
-            <button
-              type="button"
-              onClick={() => setFavoritesOpen(true)}
-              aria-label={`${t.favoritesBtn} (${favorites.length})`}
-              className="inline-flex h-10 items-center gap-1.5 border border-stone-200 bg-white px-2.5 text-xs font-medium text-stone-900 transition-colors hover:border-[#D9480F] hover:text-[#D9480F] sm:px-3.5 whitespace-nowrap shrink-0"
-            >
-              <Heart
-                className={`h-4 w-4 ${
-                  favorites.length > 0
-                    ? 'fill-[#D9480F] text-[#D9480F]'
-                    : 'text-stone-700'
-                }`}
-              />
-              <span className="hidden sm:inline lg:max-xl:hidden">{t.favoritesBtn}</span>
-              <span className="font-mono tabular-nums">
-                <span className="hidden sm:inline lg:max-xl:hidden">· </span>
-                {favorites.length}
-              </span>
+          <div className="shopTools">
+            <a href={storeSettings.telHref} aria-label={t.callLabel}><Phone size={18}/><span>{storeSettings.phone}</span></a>
+            <div role="group" aria-label="Til / Язык">
+              <button aria-pressed={!ru} onClick={() => setLang('uz')}>UZB</button>
+              <button aria-pressed={ru} onClick={() => setLang('ru')}>RUS</button>
+            </div>
+            <button onClick={() => navigateTo('favorites')} aria-label={t.favoritesBtn}>
+              <Heart size={20}/>{favorites.length > 0 && <b>{favorites.length}</b>}
             </button>
-
-            <button
-              type="button"
-              onClick={() => setCartOpen(true)}
-              aria-label={`${t.bag} (${totalBagCount})`}
-              className="inline-flex h-10 items-center gap-1.5 bg-[#141413] px-3 text-xs font-medium text-white transition-colors hover:bg-[#D9480F] sm:px-4 whitespace-nowrap shrink-0"
-            >
-              <ShoppingBag className="h-4 w-4" />
-              <span className="hidden sm:inline lg:max-xl:hidden">{t.bag}</span>
-              <span className="font-mono tabular-nums">
-                <span className="hidden sm:inline lg:max-xl:hidden">· </span>
-                {totalBagCount}
-              </span>
+            <button onClick={() => navigateTo('cart')} aria-label={t.bag}>
+              <ShoppingBag size={19}/>{t.nav.cart}{totalBagCount > 0 && <b>{totalBagCount}</b>}
             </button>
           </div>
         </div>
-
-        {/* Mobile department links */}
-        <nav className="flex items-center justify-around border-t border-stone-100 px-1 py-2 text-xs font-medium text-stone-600 lg:hidden max-[355px]:text-[11px]">
-          <button
-            type="button"
-            onClick={() => navigateTo('category', 'all')}
-            className={`transition-colors whitespace-nowrap ${
-              activeView === 'category' ? 'font-semibold text-[#D9480F]' : ''
-            }`}
-          >
-            {t.nav.products}
-          </button>
-          <button
-            type="button"
-            onClick={() => navigateTo('favorites')}
-            className={`transition-colors whitespace-nowrap ${
-              activeView === 'favorites' ? 'font-semibold text-[#D9480F]' : ''
-            }`}
-          >
-            {t.nav.favorites}
-            {favorites.length > 0 && (
-              <span className="ml-1 font-mono text-[#D9480F] tabular-nums">
-                ({favorites.length})
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => navigateTo('cart')}
-            className={`transition-colors whitespace-nowrap ${
-              activeView === 'cart' ? 'font-semibold text-[#D9480F]' : ''
-            }`}
-          >
-            {t.nav.cart}
-            {totalBagCount > 0 && (
-              <span className="ml-1 font-mono text-[#D9480F] tabular-nums">
-                ({totalBagCount})
-              </span>
-            )}
-          </button>
-          {activeView !== 'admin' && (
-            <a href="#try-on" className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-[#ab3b11] hover:underline">
-              <Shirt className="hidden h-4 w-4 sm:inline" aria-hidden />
-              {lang === 'ru' ? 'Примерочная' : 'Kiyinish xonasi'}
-            </a>
-          )}
-        </nav>
       </header>
       {room && (
         <Suspense fallback={<button className="fixed inset-0 z-50 bg-white" onClick={closeRoom}>… ×</button>}>
-          <Room lang={lang} products={visibleProducts} close={closeRoom} add={handleAddToCart} cart={() => setCartOpen(true)} />
+          <Room initialPick={initialPick} lang={lang} products={visibleProducts} close={closeRoom} add={handleAddToCart} cart={() => setCartOpen(true)} />
         </Suspense>
       )}
 
       <main className="flex-1">
+        {(activeView === 'home' || shopping) && (
+          <nav className="departments" aria-label={ru ? 'Разделы' : 'Bo‘limlar'}>
+            {departments.map(d => (
+              <a key={d.key} href={'#catalog/' + d.key}
+                aria-current={shopping && categoryFilter === d.key ? 'page' : undefined}
+                onClick={e => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                  e.preventDefault();
+                  navigateTo('category', d.key);
+                }}>
+                <img src={'/assets/studio/prod_' + d.photo + '.jpg'} alt="" />
+                <span>{d[lang]}</span>
+              </a>
+            ))}
+          </nav>
+        )}
         {/* HOME VIEW: Large full-presence 4 category photos + single Tashkent branch */}
         {activeView === 'home' && (
           <>
@@ -730,82 +619,28 @@ export default function App() {
 
         {/* CATEGORY / MAHSULOTLAR VIEW: Shows ONLY items of the clicked category */}
         {activeView === 'category' && (
-          <section className="py-10 sm:py-14">
-            <div className="mx-auto max-w-[1280px] px-4 sm:px-8">
-              <button
-                type="button"
-                onClick={() => navigateTo('home')}
-                className="inline-flex items-center gap-2 text-xs font-medium text-stone-600 transition-colors hover:text-[#D9480F]"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                <span>{t.backToHome}</span>
-              </button>
-
-              <div className="mt-4 flex flex-col justify-between gap-6 border-b border-stone-200 pb-6 lg:flex-row lg:items-end">
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-widest text-stone-500">
-                    {t.catalog.kicker}
-                  </p>
-                  <h1 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-stone-950 sm:text-3xl">
-                    {activeCategoryTitle}
-                  </h1>
+          <section className="shopCatalog">
+            <div className="mx-auto max-w-[1280px] px-3 sm:px-8">
+              <div className="catalogBar">
+                <div className="catalogTitle">
+                  <h1>{categoryFilter === 'all' ? catalogLabel : categoryTitle}</h1>
+                  <span aria-live="polite">{filteredProducts.length} {ru ? 'шт.' : 'ta'}</span>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {filterTabs.map((tab) => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setCategoryFilter(tab.key)}
-                      className={`border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                        categoryFilter === tab.key
-                          ? 'border-[#D9480F] bg-[#D9480F] text-white'
-                          : 'border-stone-200 bg-white text-stone-700 hover:border-stone-400'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
+                <div className="catalogFilters">
+                  <button aria-pressed={categoryFilter === 'all'} onClick={() => navigateTo('category')}>{t.catalog.tabs.all}</button>
+                  <button aria-pressed={categoryFilter === 'new'} onClick={() => navigateTo('category','new')}>{t.catalog.tabs.new}</button>
                 </div>
-              </div>
-
-              <div className="mt-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <p className="text-xs text-stone-500">
-                  {t.catalog.showingPrefix}{' '}
-                  <span className="font-mono font-medium tabular-nums text-stone-900">
-                    {filteredProducts.length}
-                  </span>{' '}
-                  {t.catalog.showingSuffix}
-                </p>
-
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <div className="relative flex-1 sm:w-64">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={t.catalog.searchPlaceholder}
-                      aria-label={t.catalog.searchAria}
-                      className="h-10 w-full border border-stone-200 bg-white pl-9 pr-3 text-sm text-stone-900 outline-none transition-colors focus:border-stone-950"
-                    />
-                  </div>
-
-                  <select
-                    value={sortBy}
-                    onChange={(e) =>
-                      setSortBy(
-                        e.target.value as 'featured' | 'price-asc' | 'price-desc'
-                      )
-                    }
-                    aria-label="Sort"
-                    className="h-10 border border-stone-200 bg-white px-3 text-xs font-medium text-stone-800 outline-none transition-colors focus:border-stone-950"
-                  >
-                    <option value="featured">{t.catalog.sortFeatured}</option>
-                    <option value="price-asc">{t.catalog.sortAsc}</option>
-                    <option value="price-desc">{t.catalog.sortDesc}</option>
-                  </select>
+                <div className="catalogSearch">
+                  <Search size={17} aria-hidden />
+                  <input type="search" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+                    placeholder={ru ? 'Поиск' : 'Qidirish'} aria-label={t.catalog.searchAria}/>
                 </div>
+                <select value={sortBy} onChange={e => setSortBy(e.target.value as typeof sortBy)}
+                  aria-label={ru ? 'Сортировка' : 'Saralash'}>
+                  <option value="featured">{ru ? 'Популярные' : 'Ommabop'}</option>
+                  <option value="price-asc">{t.catalog.sortAsc}</option>
+                  <option value="price-desc">{t.catalog.sortDesc}</option>
+                </select>
               </div>
 
               {filteredProducts.length === 0 ? (
@@ -819,8 +654,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
-                      setCategoryFilter('all');
-                      setSearchQuery('');
+                      navigateTo('category');
                     }}
                     className="mt-5 bg-stone-950 px-5 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#D9480F]"
                   >
@@ -828,9 +662,10 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8">
+                <div className="shopGrid">
                   {filteredProducts.map((product) => (
                     <ProductCard
+                      onTry={openRoom}
                       key={product.id}
                       product={product}
                       lang={lang}
@@ -895,9 +730,10 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8">
+                <div className="shopGrid">
                   {favoriteProducts.map((product) => (
                     <ProductCard
+                      onTry={openRoom}
                       key={product.id}
                       product={product}
                       lang={lang}
@@ -1176,6 +1012,7 @@ export default function App() {
       </footer>
 
       <ProductDetailModal
+        onTry={openRoom}
         product={
           selectedProduct
             ? visibleProducts.find((p) => p.id === selectedProduct.product.id) ||
@@ -1246,53 +1083,17 @@ export default function App() {
           </button>
         </div>
       )}
-      {/* Mobile Bottom Navigation */}
-      <nav
-        aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-4 border-t border-stone-200 bg-white/95 backdrop-blur-sm md:hidden"
-      >
-        <button
-          type="button"
-          onClick={() => navigateTo('home')}
-          className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium transition-colors ${
-            activeView === 'home' ? 'text-[#D9480F]' : 'text-stone-600'
-          }`}
-        >
-          <span className="truncate">{t.brand}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => navigateTo('category', 'all')}
-          className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium transition-colors ${
-            activeView === 'category' ? 'text-[#D9480F]' : 'text-stone-600'
-          }`}
-        >
-          <span className="truncate">{t.nav.products}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => navigateTo('favorites')}
-          className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium transition-colors ${
-            activeView === 'favorites' ? 'text-[#D9480F]' : 'text-stone-600'
-          }`}
-        >
-          <span className="truncate">
-            {t.nav.favorites}
-            {favorites.length > 0 ? ` (${favorites.length})` : ''}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => navigateTo('cart')}
-          className={`flex flex-col items-center justify-center py-2.5 text-[11px] font-medium transition-colors ${
-            activeView === 'cart' ? 'text-[#D9480F]' : 'text-stone-600'
-          }`}
-        >
-          <span className="truncate">
-            {t.nav.cart}
-            {totalBagCount > 0 ? ` (${totalBagCount})` : ''}
-          </span>
-        </button>
+      <nav className="phoneLinks" aria-label={ru ? 'Навигация' : 'Asosiy menyu'}>
+        {mobileNav.map(item => (
+          <button key={item.view}
+            aria-label={item.view === 'room' ? fittingLabel : undefined}
+            aria-current={activeView === item.view ? 'page' : undefined}
+            onClick={() => item.view === 'room' ? openRoom() : navigateTo(item.view)}>
+            <item.icon size={21} strokeWidth={1.8} />
+            <span>{item.label}</span>
+            {'count' in item && item.count > 0 && <b>{item.count}</b>}
+          </button>
+        ))}
       </nav>
     </div>
   );

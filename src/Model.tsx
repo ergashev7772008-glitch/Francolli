@@ -336,10 +336,8 @@ export default function Model({
     capture: () => string;
     paint: (g: T.BufferGeometry, maps: (T.Texture | null)[]) => void;
     resize: (h: number, w: number | undefined, zoom: boolean) => void;
-    turn: (n: number) => void;
   } | null>(null);
   const [failed, fail] = useState(false);
-  const [angle, setAngle] = useState<number | null>(0);
   useEffect(() => {
     const el = canvas.current!;
     let renderer: T.WebGLRenderer | SoftwareStudio;
@@ -379,30 +377,10 @@ export default function Model({
     const rim = new T.DirectionalLight(0xffffff, 2);
     rim.position.set(3, 4, -3);
     scene.add(mesh, key, rim, new T.HemisphereLight(0xfffdfa, 0xe8dfd5, 1.96));
-    let frame = 0,
-      target = mesh.rotation.y;
-    let lastDraw = 0;
-    function draw(now: number) {
+    let frame = 0;
+    function draw() {
       frame = 0;
-      // Time-based damping keeps the turn short even on slow GPUs.
-      const elapsed = lastDraw ? Math.max(0, now - lastDraw) : 16;
-      const left = (target - mesh.rotation.y) * Math.exp(-elapsed / 43);
-      const settled = Math.abs(left) < 0.002;
-      lastDraw = settled ? 0 : now;
-      mesh.rotation.y = settled ? target : target - left;
-      const ratio = settled
-        ? pixelRatio
-        : Math.min(pixelRatio, renderer instanceof SoftwareStudio ? 1 : 1.5);
-      if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
       renderer.render(scene, cam);
-      if (!settled) request();
-      else
-        setAngle(
-          T.MathUtils.euclideanModulo(
-            Math.round(T.MathUtils.radToDeg(target)),
-            360,
-          ),
-        );
     }
     function request() {
       if (!frame) frame = requestAnimationFrame(draw);
@@ -443,7 +421,7 @@ export default function Model({
     api.current = {
       capture() {
         if (!mesh.geometry.boundingBox) throw Error("loading");
-        // Render a clean full-body frame at the selected angle, even when zoomed.
+        // Render a clean full-body frame from the front, even when zoomed.
         const size = renderer.getSize(new T.Vector2());
         const ratio = renderer.getPixelRatio();
         const camera = cam.clone();
@@ -459,7 +437,6 @@ export default function Model({
         camera.left = -frame / 3;
         camera.updateProjectionMatrix();
         try {
-          mesh.rotation.y = target;
           renderer.setSize(800 / ratio, 1200 / ratio, false);
           renderer.setClearColor(0xeee9e2, 1);
           renderer.render(scene, camera);
@@ -489,39 +466,6 @@ export default function Model({
         fitBody(g, stature, mass);
         layout();
       },
-      turn(n) {
-        setAngle(null);
-        target += n;
-        if (matchMedia("(prefers-reduced-motion: reduce)").matches)
-          mesh.rotation.y = target;
-        request();
-      },
-    };
-    let prev = 0,
-      time = 0,
-      velocity = 0;
-    el.onpointerdown = (e) => {
-      el.setPointerCapture(e.pointerId);
-      time = e.timeStamp;
-      velocity = 0;
-      prev = e.clientX;
-    };
-    el.onpointermove = (e) => {
-      if (el.hasPointerCapture(e.pointerId)) {
-        const delta = (e.clientX - prev) * 0.019;
-        velocity =
-          0.6 * velocity + (0.4 * delta) / Math.max(8, e.timeStamp - time);
-        time = e.timeStamp;
-        api.current?.turn(delta);
-        prev = e.clientX;
-      }
-    };
-    el.onpointerup = (e) => {
-      if (
-        e.timeStamp - time < 85 &&
-        !matchMedia("(prefers-reduced-motion: reduce)").matches
-      )
-        api.current?.turn(T.MathUtils.clamp(velocity * 95, -1.2, 1.2));
     };
     el.addEventListener("webglcontextlost", lost);
     function lost() {
@@ -538,7 +482,6 @@ export default function Model({
       });
       renderer.dispose();
       api.current = null;
-      el.onpointerdown = el.onpointermove = el.onpointerup = null;
     };
   }, []);
   const [a, b, c] = colors;
@@ -577,7 +520,7 @@ export default function Model({
       active = false;
     };
   }, [a, b, c, style, top, pants, shoes, ta, tb, tc, outfitKey]);
-  const frameKey = JSON.stringify([height, weight, outfitKey, angle]);
+  const frameKey = JSON.stringify([height, weight, outfitKey]);
   return failed ? (
     <p>
       {ru
@@ -586,12 +529,11 @@ export default function Model({
     </p>
   ) : (
     <>
-      {photos.some(Boolean) && angle !== null && (
+      {photos.some(Boolean) && (
         <MannequinAI
           key={frameKey}
           frameKey={frameKey}
-          angle={angle}
-          standardFront={angle === 0 && height === 177 && weight === undefined}
+          standardFront={height === 177 && weight === undefined}
           ready={painted === outfitKey}
           ru={ru}
           photos={photos}
@@ -622,21 +564,6 @@ export default function Model({
         {zoom ? (ru ? "Весь рост" : "To‘liq") : ru ? "Увеличить" : "Yaqinroq"}{" "}
         {zoom ? "−" : "+"}
       </button>
-      {[-1, 1].map((s) => (
-        <button
-          key={s}
-          className="rotateBody"
-          aria-label={
-            s < 0 ? (ru ? "Влево" : "Chapga") : ru ? "Вправо" : "O‘ngga"
-          }
-          onClick={() => api.current?.turn((s * Math.PI) / 4)}
-        >
-          {s < 0 ? "↶" : "↷"}
-        </button>
-      ))}
-      <small hidden={zoom}>
-        {ru ? "Проведите для поворота" : "Aylantirish uchun suring"} · 360°
-      </small>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { fittingSlot as slot } from "./departments";
 import PhotoStage from "./PhotoStage";
 import { studioPhoto } from "./StudioPhoto";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
@@ -6,14 +7,6 @@ import type { Lang } from "./i18n/translations";
 import { formatUZS } from "./utils/format";
 import "./room.css";
 const Model = lazy(() => import("./Model"));
-function slot(p: Product) {
-  if (p.category === "footwear") return 2;
-  if (p.category !== "clothing") return -1;
-  return /jeans|jogger/.test(p.illustrationType || "") ||
-    (!p.illustrationType && /shim|брюк|джинс/i.test(p.nameUz + p.nameRu))
-    ? 1
-    : 0;
-}
 function Hanger({ i, url }: { i: number; url?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [fallback, setFallback] = useState(false);
@@ -136,7 +129,9 @@ export default function Room({
   close,
   add,
   cart,
+  initialPick,
 }: {
+  initialPick?: Pick;
   lang: Lang;
   products: Product[];
   close: () => void;
@@ -151,47 +146,40 @@ export default function Room({
     (p) =>
       p.inStock !== false && p.colors.length && p.sizes.length && slot(p) >= 0,
   );
-  const [i, tab] = useState(slotSafe());
+  const initialProduct = list.find((p) => p.id === initialPick?.id);
+  const [i, tab] = useState(initialProduct ? slot(initialProduct) : slotSafe());
   function slotSafe() {
     return list.length ? Math.min(...list.map(slot)) : 0;
   }
   const photoDialog = useRef<HTMLDialogElement>(null);
-  const [personal, mode] = useState(true);
+  const [personal, mode] = useState(false);
   const [person, setPerson] = useState("");
   const [height, setHeight] = useState("");
   const [weight, setWeight] = useState("");
   const validHeight = +height >= 80 && +height <= 250;
   const validWeight = +weight >= 15 && +weight <= 350;
   const last = useRef(0);
-  const [picks, set] = useState<Record<number, Pick>>({});
-  const firstDisplay = useRef(true);
-  function changeMode(next: boolean) {
-    if (next === personal) return;
-    if (
-      !next &&
-      firstDisplay.current &&
-      !Object.keys(picks).length &&
-      !person
-    ) {
-      const initial: Record<number, Pick> = {};
-      [
-        "francolli-taupe-knit-blazer",
-        "francolli-brown-wool-trousers",
-        "francolli-black-oxford-shoes",
-      ].forEach((id, index) => {
-        const p = list.find((p) => p.id === id && slot(p) === index);
-        if (p)
-          initial[index] = {
-            id,
-            color: 0,
-            size: p.sizes.length === 1 ? p.sizes[0] : "",
-          };
-      });
-      set(initial);
+  const [picks, set] = useState<Record<number, Pick>>(() => {
+    const initial: Record<number, Pick> = {};
+    if (initialProduct && initialPick) {
+      initial[slot(initialProduct)] = initialPick;
+      return initial;
     }
-    firstDisplay.current = false;
-    mode(next);
-  }
+    [
+      "francolli-taupe-knit-blazer",
+      "francolli-brown-wool-trousers",
+      "francolli-black-oxford-shoes",
+    ].forEach((id, index) => {
+      const p = list.find((p) => p.id === id && slot(p) === index);
+      if (p)
+        initial[index] = {
+          id,
+          color: 0,
+          size: p.sizes.length === 1 ? p.sizes[0] : "",
+        };
+    });
+    return initial;
+  });
   const items = labels.map((_, j) =>
     list.find((p) => p.id === picks[j]?.id && slot(p) === j),
   );
@@ -223,6 +211,21 @@ export default function Room({
       document.body.style.overflow = old;
     };
   }, []);
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const active = rail.current?.querySelector<HTMLElement>(
+      '[aria-pressed="true"]',
+    );
+    if (active && rail.current) {
+      const row = rail.current;
+      row.scrollLeft =
+        active.getBoundingClientRect().left -
+        row.getBoundingClientRect().left +
+        row.scrollLeft;
+      last.current = row.scrollLeft;
+    }
+  }, [i]);
+
   function update(v: Pick) {
     set({ ...picks, [i]: v });
   }
@@ -257,6 +260,11 @@ export default function Room({
       </dialog>
       <div className="fitTitle">
         <h2 id="roomtitle">{ru ? "Примерочная" : "Kiyinish xonasi"}</h2>
+        {items.some(Boolean) && (
+          <button className="resetPicks" onClick={() => set({})}>
+            {ru ? "Снять всё" : "Tozalash"}
+          </button>
+        )}
         <button onClick={close} aria-label={ru ? "Закрыть" : "Yopish"}>
           ×
         </button>
@@ -271,17 +279,7 @@ export default function Room({
         />
       ) : (
         <div className="studio">
-          {[0, 1].map((n) => (
-            <div className={"cabinet side" + n} key={n} aria-hidden>
-              {list
-                .filter((p) => slot(p) === 0)
-                .slice(n * 3, n * 3 + 3)
-                .map((p) => (
-                  <Hanger key={p.id} i={0} url={photo(p)} />
-                ))}
-            </div>
-          ))}
-          <Suspense fallback={<span>3D …</span>}>
+          <Suspense fallback={<span>{ru ? "Загрузка…" : "Yuklanmoqda…"}</span>}>
             <Model
               height={validHeight ? +height : 177}
               weight={validWeight ? +weight : undefined}
@@ -296,11 +294,11 @@ export default function Room({
       )}
       <section>
         <div className="photoMode">
-          <button aria-pressed={personal} onClick={() => changeMode(true)}>
-            {ru ? "Моё фото" : "Mening suratim"}
+          <button aria-pressed={!personal} onClick={() => mode(false)}>
+            {ru ? "Манекен" : "Maneken"}
           </button>
-          <button aria-pressed={!personal} onClick={() => changeMode(false)}>
-            {ru ? "Манекен 3D" : "3D maneken"}
+          <button aria-pressed={personal} onClick={() => mode(true)}>
+            {ru ? "Моё фото" : "Mening suratim"}
           </button>
         </div>
         {personal ? (
@@ -348,11 +346,6 @@ export default function Room({
                   : "Model oralig‘i 80–250 sm, 15–350 kg"}
               </p>
             )}
-            <p>
-              {ru
-                ? "Рост и вес меняют фигуру манекена. Посадка примерная."
-                : "Bo‘y va vazn manekenni o‘zgartiradi. Kiyimning turishi taxminiy."}
-            </p>
           </>
         )}
         <div className="categories">
@@ -365,6 +358,7 @@ export default function Room({
         </div>
         <div
           className="rail"
+          ref={rail}
           key={i}
           onClickCapture={(e) => {
             if (i !== 2)
@@ -452,6 +446,7 @@ export default function Room({
                 ))}
               </div>
               <div>
+                <p className="sizeTitle">{ru ? "Размер" : "O‘lcham"}</p>
                 {current.sizes.map((s) => (
                   <button
                     key={s}
@@ -493,7 +488,13 @@ export default function Room({
           onClick={() => {
             if (missing >= 0) {
               tab(missing);
-              dialog.current?.querySelector("section")?.scrollTo(0, 9999);
+              requestAnimationFrame(() => {
+                const size = dialog.current?.querySelector<HTMLButtonElement>(
+                  ".sizeTitle + button",
+                );
+                size?.scrollIntoView({ block: "center" });
+                size?.focus({ preventScroll: true });
+              });
               return;
             }
             items.forEach((p, j) => {
@@ -504,7 +505,8 @@ export default function Room({
           }}
         >
           {missing >= 0
-            ? labels[missing] + (ru ? " · Размер" : " · O‘lcham tanlang")
+            ? labels[missing] +
+              (ru ? " · Выбрать размер" : " · O‘lcham tanlash")
             : ru
               ? "В корзину"
               : "Savatga qo‘shish"}

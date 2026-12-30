@@ -18,7 +18,6 @@ export default function MannequinAI({
   ready,
   capture,
   frameKey,
-  angle,
   standardFront,
 }: {
   ru: boolean;
@@ -27,7 +26,6 @@ export default function MannequinAI({
   ready: boolean;
   capture: () => string | undefined;
   frameKey: string;
-  angle: number;
   standardFront: boolean;
 }) {
   // This first look was rendered with Cloudflare from these exact product shots.
@@ -78,7 +76,7 @@ export default function MannequinAI({
         colors,
         "mannequin",
         controller.signal,
-        angle,
+        0,
       );
       if (!controller.signal.aborted) {
         if (renders.size >= 8) renders.delete(renders.keys().next().value!);
@@ -111,7 +109,7 @@ export default function MannequinAI({
               report("");
             }}
           >
-            {t("3D ga qaytish", "Вернуться к 3D")}
+            {t("Qaytish", "Назад")}
           </button>
           {error && (
             <button onClick={run}>{t("Qayta urinish", "Повторить")}</button>
@@ -144,7 +142,7 @@ export default function MannequinAI({
         }}
       />
       <button className="backToModel" onClick={() => show(false)}>
-        3D · 360°
+        {t("Manekenga qaytish", "К манекену")}
       </button>
       <button
         className="expandFit"

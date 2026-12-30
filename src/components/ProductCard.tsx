@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Heart, Plus } from 'lucide-react';
+import { departmentLabel, fittingSlot } from '../departments';
+import { Heart, Plus, Shirt } from 'lucide-react';
 import { TRANSLATIONS, type Lang } from '../i18n/translations';
 import type { Product, ProductColor } from '../types';
 import { formatUZS } from '../utils/format';
@@ -11,6 +12,7 @@ interface ProductCardProps {
   isFavorite: boolean;
   onToggleFavorite: (productId: string) => void;
   onOpenDetail: (product: Product, activeColor: ProductColor) => void;
+  onTry?: (product: Product, color: ProductColor, size: string) => void;
   onQuickAdd: (product: Product, size: string, color: ProductColor) => void;
 }
 
@@ -21,6 +23,7 @@ export function ProductCard({
   onToggleFavorite,
   onOpenDetail,
   onQuickAdd,
+  onTry,
 }: ProductCardProps) {
   const [selectedColor, setSelectedColor] = useState<ProductColor>(
     product.colors[0]
@@ -29,6 +32,7 @@ export function ProductCard({
     product.sizes[Math.min(1, product.sizes.length - 1)] || product.sizes[0]
   );
   const [imageError, setImageError] = useState(false);
+  const [sizeChosen, setSizeChosen] = useState(false);
 
   useEffect(() => {
     setSelectedColor((prev) => {
@@ -46,8 +50,7 @@ export function ProductCard({
 
   const t = TRANSLATIONS[lang];
   const name = lang === 'ru' ? product.nameRu : product.nameUz;
-  const categoryLabel =
-    lang === 'ru' ? product.categoryLabelRu : product.categoryLabelUz;
+  const categoryLabel = departmentLabel(product, lang);
   const tag = lang === 'ru' ? product.tagRu : product.tagUz;
   const colorName =
     lang === 'ru' ? selectedColor.nameRu : selectedColor.nameUz;
@@ -60,7 +63,7 @@ export function ProductCard({
   const showPhoto = Boolean(displayImage && !imageError && isPrimaryPhotoColor);
 
   return (
-    <article className="group flex flex-col justify-between border border-stone-200/90 bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(20,20,19,0.06)]">
+    <article className="shopItem group flex flex-col justify-between border border-stone-200/90 bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(20,20,19,0.06)]">
       <div>
         <div className="relative aspect-[4/3] w-full overflow-hidden border-b border-stone-100 bg-white">
           <button
@@ -106,7 +109,7 @@ export function ProductCard({
           </button>
         </div>
 
-        <div className="p-5 pb-3">
+        <div className="itemInfo p-5 pb-3">
           <div className="flex items-center justify-between gap-2 text-xs text-stone-500">
             <span className="truncate">
               {categoryLabel} · {product.sku}
@@ -162,7 +165,7 @@ export function ProductCard({
           </div>
 
           {/* Direct size selector on product card */}
-          <div className="mt-3.5">
+          <div className="itemSizes mt-3.5">
             <p className="text-[11px] font-medium text-stone-500">
               {t.catalog.sizeLabel}
             </p>
@@ -174,7 +177,7 @@ export function ProductCard({
                     key={size}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setSelectedSize(size)}
+                    onClick={() => {setSelectedSize(size); setSizeChosen(true);}}
                     className={`min-w-[34px] border px-2 py-1 font-mono text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? 'border-stone-950 bg-stone-950 text-white'
@@ -190,7 +193,13 @@ export function ProductCard({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-stone-100 px-5 py-4">
+      <div>
+      {onTry && fittingSlot(product) >= 0 && !isOutOfStock && (
+        <button className="tryProduct" onClick={() => onTry(product, selectedColor, sizeChosen || product.sizes.length === 1 ? selectedSize : '')}>
+          <Shirt size={16} />{lang === 'ru' ? 'Примерить' : 'Kiyib ko‘rish'}
+        </button>
+      )}
+      <div className="itemPrice flex items-center justify-between gap-3 border-t border-stone-100 px-5 py-4">
         <div className="min-w-0">
           <p className="font-mono text-[15px] font-semibold tabular-nums text-stone-950">
             {formatUZS(product.price, lang)}
@@ -202,6 +211,9 @@ export function ProductCard({
           )}
         </div>
 
+        <button className="openSizes" type="button" disabled={isOutOfStock} onClick={() => onOpenDetail(product, selectedColor)}>
+          {isOutOfStock ? t.catalog.outOfStock : lang === 'ru' ? 'Выбрать' : 'Tanlash'}
+        </button>
         <button
           type="button"
           disabled={isOutOfStock}
@@ -215,6 +227,7 @@ export function ProductCard({
               : `${t.catalog.addToBagShort} (${selectedSize})`}
           </span>
         </button>
+      </div>
       </div>
     </article>
   );
