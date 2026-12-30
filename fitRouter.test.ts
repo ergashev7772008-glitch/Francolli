@@ -323,3 +323,16 @@ test("Cloudflare setup distinguishes absent fields and never displays credential
     assert.equal(page.includes(token), false);
   }
 });
+
+import { fittingMessage, fitProblem, methodLabel } from "./src/fitClient.js";
+test("Photo and mannequin share the customer-facing progress text", () => {
+  assert.equal(fittingMessage(false), "Kiyimingiz moslanayapti…");
+  assert.match(fittingMessage(true), /одежду/);
+  assert.match(methodLabel("Cloudflare", false), /Cloudflare/);
+});
+test("Cloud failures suggest a retry, with no device-rendering claim", () => {
+  for (const state of ["credits", "setup", "service", "busy", "offline"]) {
+    assert.match(fitProblem(state, false), /urinib/);
+    assert.doesNotMatch(fitProblem(state, false), /qurilma/i);
+  }
+});

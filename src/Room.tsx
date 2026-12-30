@@ -1,4 +1,3 @@
-import { releasePose } from "./pose";
 import PhotoStage from "./PhotoStage";
 import { studioPhoto } from "./StudioPhoto";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
@@ -159,7 +158,6 @@ export default function Room({
   const photoDialog = useRef<HTMLDialogElement>(null);
   const [personal, mode] = useState(true);
   const [person, setPerson] = useState("");
-  const [cloud, setCloud] = useState(false);
   const [height, setHeight] = useState("");
   const [weight, setWeight] = useState("");
   const validHeight = +height >= 80 && +height <= 250;
@@ -192,7 +190,6 @@ export default function Room({
       set(initial);
     }
     firstDisplay.current = false;
-    setCloud(false);
     mode(next);
   }
   const items = labels.map((_, j) =>
@@ -222,7 +219,6 @@ export default function Room({
     document.body.style.overflow = "hidden";
     el.showModal();
     return () => {
-      releasePose();
       el.close();
       document.body.style.overflow = old;
     };
@@ -270,8 +266,6 @@ export default function Room({
           ru={ru}
           colors={colors}
           urls={urls}
-          tints={tints}
-          cloud={cloud}
           person={person}
           setPerson={setPerson}
         />
@@ -293,7 +287,6 @@ export default function Room({
               weight={validWeight ? +weight : undefined}
               photos={urls}
               tints={tints}
-              cloud={cloud}
               colors={colors}
               style={items[0]?.nameUz || ""}
               ru={ru}
@@ -361,29 +354,6 @@ export default function Room({
                 : "Bo‘y va vazn manekenni o‘zgartiradi. Kiyimning turishi taxminiy."}
             </p>
           </>
-        )}
-        {(!personal || person) && (
-          <div className="aiSettings">
-            <label>
-              <input
-                type="checkbox"
-                checked={cloud}
-                onChange={(e) => setCloud(e.target.checked)}
-              />
-              {ru
-                ? "Реалистичное фото с облачным ИИ"
-                : "Realistik surat uchun bulutli AI"}
-            </label>
-            <p>
-              {cloud
-                ? ru
-                  ? "При запуске фото передаются на сервер и могут обрабатываться Cloudflare, OpenRouter и Vercel AI Gateway. При исчерпании лимита примерка продолжится на устройстве."
-                  : "Tugmani bosganda suratlar serverga yuboriladi. Cloudflare, OpenRouter va Vercel AI Gateway ularni qayta ishlashi mumkin. Limit tugasa, qurilmada davom etadi."
-                : ru
-                  ? "Бесплатно на устройстве"
-                  : "Qurilmada bepul"}
-            </p>
-          </div>
         )}
         <div className="categories">
           {labels.map((l, j) => (

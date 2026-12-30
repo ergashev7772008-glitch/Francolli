@@ -9,6 +9,7 @@ import {
   ScanLine,
 } from "lucide-react";
 import {
+  fittingMessage,
   jpeg,
   requestFit,
   fitProblem,
@@ -21,16 +22,12 @@ export default function PhotoStage({
   ru,
   urls,
   colors,
-  tints,
-  cloud,
   person,
   setPerson,
 }: {
   ru: boolean;
   urls: (string | undefined)[];
   colors: string[];
-  tints: (string | undefined)[];
-  cloud: boolean;
   person: string;
   setPerson: (p: string) => void;
 }) {
@@ -39,14 +36,14 @@ export default function PhotoStage({
     native = useRef<HTMLInputElement>(null);
   const [camera, open] = useState(false),
     [result, setResult] = useState(""),
-    [method, setMethod] = useState<Method>("device");
+    [method, setMethod] = useState<Method>("cloud");
   const [before, original] = useState(false),
     [large, expand] = useState(false),
     [busy, working] = useState(false);
   const [notice, setNotice] = useState("");
   const request = useRef<AbortController | null>(null),
     fileVersion = useRef(0);
-  const signature = JSON.stringify([urls, colors, tints, cloud]);
+  const signature = JSON.stringify([urls, colors]);
   useEffect(
     () => () => {
       fileVersion.current++;
@@ -105,6 +102,7 @@ export default function PhotoStage({
     else native.current?.click();
   }
   const count = urls.filter(Boolean).length;
+  const showPrivacy = !result && !busy && count > 0 && !notice;
   async function run() {
     if (!person || !count || busy) return;
     clear();
@@ -113,15 +111,11 @@ export default function PhotoStage({
     request.current = controller;
     try {
       const { blob, method } = await requestFit(
-        {
-          person,
-          urls,
-          colors,
-          tints,
-          source: "photo",
-          signal: controller.signal,
-        },
-        cloud,
+        person,
+        urls,
+        colors,
+        "photo",
+        controller.signal,
       );
       if (!controller.signal.aborted) {
         setResult(URL.createObjectURL(blob));
@@ -164,7 +158,7 @@ export default function PhotoStage({
       ) : !person ? (
         <div className="intro">
           <ScanLine size={36} strokeWidth={1.2} />
-          <h3>{t("AI bilan kiyib ko‘ring", "Примерка с ИИ")}</h3>
+          <h3>{t("Kiyib ko‘ring", "Виртуальная примерка")}</h3>
           <p>
             {t(
               "Kameraga qarab turing. Yelkangizdan poyabzalgacha to‘liq ko‘rining.",
@@ -183,8 +177,8 @@ export default function PhotoStage({
           </div>
           <p className="aiPrivacy">
             {t(
-              "Odatiy rejimda surat qurilmangizda qoladi.",
-              "По умолчанию фото остаётся на вашем устройстве.",
+              "Suratingiz faqat «Kiyib ko‘rish»ni bosganingizda bulutli AI xizmatiga yuboriladi.",
+              "Фото отправится облачному сервису ИИ только после нажатия «Примерить».",
             )}
           </p>
         </div>
@@ -246,11 +240,19 @@ export default function PhotoStage({
               }
             />
             {busy && (
-              <span role="status">
-                {t("AI kiyimni moslayapti…", "Идёт примерка…")}
+              <span className="fittingProgress" role="status">
+                {fittingMessage(ru)}
               </span>
             )}
           </div>
+          {showPrivacy && (
+            <p className="aiPrivacy" id="try-on-privacy">
+              {t(
+                "Suratingizni bulutli AI qayta ishlaydi.",
+                "Фото обработает облачный сервис ИИ.",
+              )}
+            </p>
+          )}
           {result && (
             <p role="status" className="aiPrivacy">
               {methodLabel(method, ru)}
@@ -259,13 +261,16 @@ export default function PhotoStage({
           {(!large || count > 0) && (
             <button
               className="fitAction"
+              aria-describedby={showPrivacy ? "try-on-privacy" : undefined}
               disabled={!count}
               onClick={busy ? clear : run}
             >
               {busy
                 ? t("Bekor qilish", "Отменить")
                 : count
-                  ? t("AI bilan kiyib ko‘rish", "Примерить с ИИ") +
+                  ? (result
+                      ? t("Qayta moslash", "Примерить снова")
+                      : t("Kiyib ko‘rish", "Примерить")) +
                     " · " +
                     count
                   : t("Kiyim tanlang", "Выберите вещь")}

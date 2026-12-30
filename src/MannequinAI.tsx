@@ -1,24 +1,26 @@
 import { useEffect, useState, useRef } from "react";
-import { requestFit, methodLabel, fitProblem, type Method } from "./fitClient";
+import {
+  fittingMessage,
+  requestFit,
+  methodLabel,
+  fitProblem,
+  type Method,
+} from "./fitClient";
 export default function MannequinAI({
   ru,
   photos,
   colors,
-  tints,
-  cloud,
   ready,
   capture,
 }: {
   ru: boolean;
   photos: (string | undefined)[];
   colors: string[];
-  tints: (string | undefined)[];
-  cloud: boolean;
   ready: boolean;
-  capture: (front: boolean) => string | undefined;
+  capture: () => string | undefined;
 }) {
   const [image, setImage] = useState(""),
-    [method, setMethod] = useState<Method>("device"),
+    [method, setMethod] = useState<Method>("cloud"),
     [busy, setBusy] = useState(false),
     [error, report] = useState("");
   const ref = useRef<AbortController | null>(null);
@@ -39,21 +41,17 @@ export default function MannequinAI({
   async function run() {
     if (busy || !ready) return;
     const controller = (ref.current = new AbortController());
+    report("");
     setBusy(true);
     try {
-      const frame = capture(!cloud);
+      const frame = capture();
       if (!frame) throw Error("loading");
       const { blob, method } = await requestFit(
-        {
-          person: frame,
-          urls: photos,
-          colors,
-          tints,
-          source: "mannequin",
-          signal: controller.signal,
-        },
-        cloud,
-        cloud ? () => capture(true) : undefined,
+        frame,
+        photos,
+        colors,
+        "mannequin",
+        controller.signal,
       );
       if (!controller.signal.aborted) {
         setImage(URL.createObjectURL(blob));
@@ -69,7 +67,9 @@ export default function MannequinAI({
   if (!busy && !image && !error)
     return (
       <button className="renderFit" disabled={!ready} onClick={run}>
-        {ready ? t("AI tasvir", "Фото с ИИ") : t("Yuklanmoqda…", "Загрузка…")}
+        {ready
+          ? t("Kiyib ko‘rish", "Примерить")
+          : t("Yuklanmoqda…", "Загрузка…")}
       </button>
     );
   return (
@@ -83,13 +83,18 @@ export default function MannequinAI({
           <p role="status">{methodLabel(method, ru)}</p>
         </>
       ) : (
-        <p role="status">
-          {error ||
-            t("AI kiyimni manekenga moslayapti…", "ИИ примеряет одежду…")}
+        <p
+          className={busy ? "fittingProgress" : undefined}
+          role={error ? "alert" : "status"}
+        >
+          {error || fittingMessage(ru)}
         </p>
       )}
       <div>
         <button onClick={close}>{t("3D ga qaytish", "Вернуться к 3D")}</button>
+        {error && (
+          <button onClick={run}>{t("Qayta urinish", "Повторить")}</button>
+        )}
         {image && (
           <a href={image} download="Francolli-mannequin">
             {t("Saqlash", "Скачать")}

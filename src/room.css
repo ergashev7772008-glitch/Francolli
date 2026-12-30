@@ -849,6 +849,31 @@
   padding: 0 16px;
   height: 44px;
 }
+.fit .fittingProgress {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+}
+.fittingProgress::before {
+  content: "";
+  flex: 0 0 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2px solid #ab97844d;
+  border-top-color: #704326;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fittingProgress::before {
+    animation: fittingSpin 900ms linear infinite;
+  }
+}
+@keyframes fittingSpin {
+  to {
+    transform: rotate(1turn);
+  }
+}
 .studio .renderSheet p {
   text-align: center;
   color: #3b291d;
@@ -950,28 +975,6 @@
   text-align: center;
   border-radius: 50%;
 }
-.aiSettings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 14px;
-  padding: 3px 0;
-}
-.aiSettings label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  min-height: 36px;
-}
-.aiSettings input {
-  width: 17px;
-  height: 17px;
-  accent-color: #523d2a;
-}
-.aiSettings p {
-  line-height: 1.4;
-}
 @media (max-width: 740px), (max-height: 690px) {
   .aiStage .intro {
     gap: 7px;
@@ -988,9 +991,6 @@
   .aiStage .aiPrivacy {
     padding-top: 1px;
     font-size: 11px;
-  }
-  .aiSettings label {
-    font-size: 12px;
   }
   .cameraActions {
     gap: 10px;

@@ -33,7 +33,7 @@ ${row("CLOUDFLARE_ACCOUNT_ID", status.id, "32 belgili Account ID’ni tekshiring
 ${row("CLOUDFLARE_API_TOKEN", status.key, "Faqat tokenni kiriting. Bearer yoki curl buyrug‘ini qo‘shmang.")}
 ${
   status.configured
-    ? '<p>Ikkala qiymat ham kiritilgan. Ruxsatni tekshirish uchun 3D manekenda bulutli AI’ni yoqing va «AI tasvir»ni bosing. Natijada «Cloudflare» yozuvi chiqishi kerak.</p><a href="/#try-on">Kiyinish xonasini ochish</a>'
+    ? '<p>Ikkala qiymat ham kiritilgan. Ruxsatni tekshirish uchun 3D manekenda «Kiyib ko‘rish»ni bosing. Natijada «Cloudflare» yozuvi chiqishi kerak.</p><a href="/#try-on">Kiyinish xonasini ochish</a>'
     : '<p>Vercel’da Francolli loyihasini oching. Environment Variables bo‘limida nomlar va Production tanlovini tekshiring. Saqlagach, Deployments orqali Redeploy qiling.</p><p>Tokenni chatga yubormang.</p><a href="?check=cloudflare">Qayta tekshirish</a>'
 }
 </main></html>`;
