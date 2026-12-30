@@ -1,3 +1,4 @@
+import { validProportions } from "../src/Proportions.js";
 import { generateImage, gateway } from "ai";
 import { cloudflareStatus, cloudflarePage } from "../src/cloudflareSetup.js";
 import { availability, createRouter } from "../src/fitRouter.js";
@@ -68,6 +69,7 @@ export default async function handler(
     person,
     aspect,
     angle,
+    shape,
     items,
     action,
     source = "photo",
@@ -85,6 +87,8 @@ export default async function handler(
     "paid" in req.body ||
     (angle !== undefined &&
       (!Number.isInteger(angle) || angle < 0 || angle >= 360)) ||
+    (shape !== undefined &&
+      (source !== "mannequin" || !validProportions(shape))) ||
     !jpeg(person) ||
     !Array.isArray(items) ||
     !items.length ||
@@ -110,7 +114,7 @@ export default async function handler(
   recent.set(client, [...hits, now]);
   active++;
   try {
-    const outfit = { person, items, source, aspect, angle };
+    const outfit = { person, items, source, aspect, angle, shape };
     const providers = [];
     if (status.configured && account && token)
       providers.push(cloudflare(outfit, account, token));

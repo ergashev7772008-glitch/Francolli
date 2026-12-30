@@ -1,0 +1,500 @@
+.fit:focus {
+  outline: none;
+}
+.studio {
+  position: relative;
+  grid-area: 1 / 1 / 4 / 2;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #e4d3bc;
+}
+.studioResult {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0, 1fr);
+  background-size: 0 0;
+  isolation: isolate;
+}
+.studioResult::before,
+.studioResult::after {
+  position: absolute;
+  content: "";
+  inset: -12px calc(50% - 1px) -12px -12px;
+  z-index: -1;
+  background: inherit;
+  background-size: 560% 100%;
+  background-position: left center;
+  filter: blur(10px);
+}
+.studioResult::after {
+  inset: -12px -12px -12px calc(50% - 1px);
+  background-position: right center;
+}
+.studioPortrait {
+  display: block;
+  height: auto;
+  max-height: 100%;
+  width: auto;
+  max-width: 100%;
+  mask-image:
+    linear-gradient(to right, transparent, #000 10%, #000 90%, transparent),
+    linear-gradient(transparent, #000 3%, #000 97%, transparent);
+  mask-composite: intersect;
+  animation: portraitIn 0.38s ease-out;
+}
+@keyframes portraitIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.studio
+  :is(
+    .portraitTag,
+    .expandFit,
+    .saveFit,
+    .renderFit,
+    .portraitStatus,
+    .emptyFit
+  ) {
+  display: flex;
+  position: absolute;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 24px;
+  background: #fffdf7ee;
+  color: #37271f;
+  font: 600 13px/1.2 system-ui;
+  box-shadow: 0 2px 9px #47322417;
+}
+.studio .portraitTag {
+  top: 16px;
+  left: 14px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.studio .expandFit,
+.studio .saveFit {
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  min-height: 44px;
+}
+.studio .saveFit {
+  top: 66px;
+}
+.studio .renderFit {
+  left: 12px;
+  top: 12px;
+  max-width: 36%;
+  background: #281e19;
+  color: #fffdf9;
+  padding: 10px 14px;
+  line-height: 1.35;
+}
+.renderFit svg {
+  flex-shrink: 0;
+}
+.studio .renderFit:disabled {
+  background: #65594e;
+}
+.studio .portraitStatus,
+.studio .emptyFit {
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 95%;
+  width: max-content;
+  padding: 0 4px 0 15px;
+  min-height: 44px;
+}
+.studio .emptyFit {
+  padding: 0 16px;
+}
+.portraitStatus button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+}
+.portraitError {
+  position: absolute;
+  inset: auto 12px 12px;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  background: #fffdf9f5;
+  padding: 14px;
+  border-radius: 12px;
+  text-align: center;
+}
+.portraitError button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 24px;
+  color: white;
+  background: #30251e;
+}
+@media (max-width: 740px) and (min-height: 521px) {
+  .studio {
+    grid-area: 2/1;
+  }
+  .studio .renderFit {
+    font-size: 12px;
+    top: 8px;
+    left: 8px;
+    padding: 7px 9px;
+  }
+  .studio .portraitTag {
+    top: 11px;
+    left: 10px;
+    padding: 7px 9px;
+  }
+  .studio .expandFit {
+    top: 8px;
+  }
+  .studio .saveFit {
+    top: 59px;
+  }
+}
+@media (max-width: 355px) {
+  .studio .renderFit svg,
+  .studio .portraitTag svg {
+    display: none;
+  }
+}
+.fit .categories {
+  margin: 4px 0 0;
+}
+.categories button {
+  line-height: 1.25;
+  font-size: 14px;
+}
+.categories [aria-pressed="true"] {
+  font-weight: 600;
+}
+.fit .photoMode button {
+  min-height: 40px;
+}
+.fit .photoMode {
+  border-radius: 8px;
+}
+.fit .photoMode button {
+  border-radius: 6px;
+}
+.fit .measure {
+  gap: 16px;
+}
+.fit .measure label {
+  border: 0;
+}
+.fit .measure input {
+  background: #f3ede5;
+}
+.fit .fitBuy button {
+  border-radius: 7px;
+}
+.fit .choice button {
+  border-radius: 6px;
+}
+.fit .fitBuy {
+  box-shadow: 0 -6px 18px #32211508;
+  z-index: 1;
+}
+
+.rackWindow {
+  --art: clamp(175px, 25dvh, 227px);
+  --caption: 74px;
+  position: relative;
+  isolation: isolate;
+  margin-inline: -5.555%;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+.rackWindow::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--art);
+  background:
+    linear-gradient(
+      90deg,
+      #6b482522,
+      transparent 10%,
+      transparent 90%,
+      #6b482522
+    ),
+    linear-gradient(
+      to bottom,
+      #69442224,
+      transparent 16%,
+      transparent 87%,
+      #5033151f
+    ),
+    radial-gradient(ellipse at 48% 10%, #fff6e7, #dfcdb7 90%);
+  box-shadow: inset 0 5px 12px #5436161c;
+  z-index: -3;
+}
+.rackWindow::after {
+  position: absolute;
+  top: calc(var(--art) * 0.08 - 3px);
+  left: 0;
+  width: 100%;
+  content: "";
+  height: 7px;
+  background: linear-gradient(
+    #664828,
+    #b39772 17%,
+    #fff6d8 36%,
+    #e7d0a9 49%,
+    #a2825c 68%,
+    #644221 92%
+  );
+  box-shadow: 0 5px 5px #44250f29;
+  z-index: -2;
+}
+.rackWindow.shelf::after {
+  top: calc(var(--art) * 0.87);
+  height: 8px;
+  background: linear-gradient(#ad7d52, #deb48d 12%, #a47b54 30%, #805730);
+}
+.rackWindow.shelf::before {
+  background:
+    linear-gradient(
+      0deg,
+      #a6866d 10%,
+      #ead5ba 10%,
+      #ffe6c8 18%,
+      #8c694755 18%,
+      transparent 24%
+    ),
+    radial-gradient(ellipse at 48% 10%, #fff6e7, #dfcdb7 90%);
+}
+.rackLayer {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: var(--art);
+  pointer-events: none;
+  filter: drop-shadow(3px 5px 3px #39251238);
+  z-index: -1;
+}
+.rail {
+  display: flex;
+  position: relative;
+  justify-content: safe center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  min-height: calc(var(--art) + var(--caption));
+  cursor: grab;
+}
+.rail::-webkit-scrollbar {
+  display: none;
+}
+.rail.dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+}
+.rail button {
+  position: relative;
+  display: block;
+  flex: 0 0 33.333333%;
+  min-width: 0;
+  scroll-snap-align: center;
+  padding: 0;
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+.rail.dragging button {
+  cursor: grabbing;
+}
+.rail .hanger {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--art);
+  pointer-events: none;
+  transform-origin: 50% 8%;
+  transform-style: preserve-3d;
+}
+.hanger svg {
+  position: absolute;
+  top: 3%;
+  left: 12%;
+  width: 76%;
+  height: 23%;
+  overflow: visible;
+  filter: drop-shadow(1px 2px 1px #43312245);
+}
+.hanger img {
+  position: absolute;
+  top: 19%;
+  left: 5%;
+  width: 90%;
+  height: 73%;
+  object-fit: contain;
+  object-position: top center;
+  transform: translateZ(4px);
+  filter: drop-shadow(3px 5px 3px #39251238);
+}
+.hanger img[data-texture="false"] {
+  mix-blend-mode: multiply;
+}
+.clips .hanger img {
+  top: 22%;
+  height: 69%;
+}
+.clips .hanger svg {
+  width: 61%;
+  left: 19.5%;
+}
+.shelf .hanger {
+  transform-origin: 50% 86%;
+}
+.shelf .hanger img {
+  top: 14%;
+  height: 72%;
+  object-position: bottom center;
+}
+.rail .rackInfo {
+  position: absolute;
+  inset: var(--art) 0 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 7px;
+  font-size: 13px;
+  color: #41362f;
+  border-bottom: 2px solid transparent;
+}
+.rail .rackInfo span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.25;
+  height: 2.5em;
+}
+.rail .rackInfo b {
+  font-size: 13px;
+  line-height: 1.3;
+}
+.rail [aria-pressed="true"] .rackInfo {
+  background: #f4e8d9;
+  border-color: #884825;
+  color: #552c16;
+}
+.rail .picked {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  top: calc(var(--art) - 30px);
+  right: 7px;
+  color: #fff;
+  background: #704328;
+  border: 1px solid #fff8;
+  border-radius: 50%;
+}
+.rackWindow .railStep {
+  position: absolute;
+  top: calc(var(--art) * 0.5 - 22px);
+  width: 36px;
+  min-height: 44px;
+  color: #30231b;
+  outline-offset: -3px;
+}
+.railStep.prev {
+  left: 0;
+}
+.railStep.next {
+  right: 0;
+}
+.railStep svg {
+  position: absolute;
+  top: 4px;
+  padding: 6px;
+  width: 34px;
+  height: 34px;
+  background: #fffdf8e8;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px #32261729;
+}
+.prev svg {
+  left: 4px;
+}
+.next svg {
+  right: 4px;
+}
+.rail p {
+  margin: auto;
+}
+@media (max-width: 740px), (max-height: 520px) {
+  .rackWindow {
+    --art: clamp(120px, 20dvh, 190px);
+    --caption: 66px;
+  }
+  .rail .rackInfo,
+  .rail .rackInfo b {
+    font-size: 12px;
+  }
+  .categories button {
+    font-size: 13px;
+  }
+  .rail .rackInfo {
+    padding-inline: 4px;
+  }
+  .fit .categories {
+    margin-block: 0;
+  }
+  .fit .measure {
+    gap: 8px;
+  }
+  .fit .photoMode {
+    margin-top: 2px;
+  }
+}
+@media (max-width: 355px) {
+  .rail .rackInfo,
+  .rail .rackInfo b {
+    font-size: 11px;
+  }
+  .categories button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 740px) and (min-height: 521px) and (max-height: 750px) {
+  .fit:not(.personal)[open] {
+    grid-template-rows: auto clamp(155px, calc(76dvh - 304px), 260px) minmax(
+        95px,
+        1fr
+      ) auto;
+  }
+  .rackWindow {
+    --art: clamp(110px, 19dvh, 145px);
+  }
+  .fit section {
+    padding-top: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studioPortrait {
+    animation: none;
+  }
+  .rail {
+    scroll-snap-type: none;
+  }
+}

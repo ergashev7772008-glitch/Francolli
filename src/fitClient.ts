@@ -1,3 +1,4 @@
+import type { Proportions } from "./Proportions";
 export const fittingMessage = (ru: boolean) =>
   ru ? "Подбираем одежду по фигуре…" : "Kiyimingiz moslanayapti…";
 
@@ -40,8 +41,9 @@ export async function requestFit(
   colors: string[],
   source: "photo" | "mannequin",
   signal: AbortSignal,
-  angle?: number,
+  shape?: Proportions,
 ) {
+  signal.throwIfAborted();
   if (!navigator.onLine) throw Error("offline");
   const base = new Image();
   base.src = person;
@@ -77,7 +79,8 @@ export async function requestFit(
       person,
       items,
       aspect,
-      angle,
+      angle: source === "mannequin" ? 0 : undefined,
+      shape,
     }),
   });
   if (!r.ok || !r.headers.get("content-type")?.startsWith("image/")) {

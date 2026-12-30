@@ -1,124 +1,13 @@
 import { fittingSlot as slot } from "./departments";
 import PhotoStage from "./PhotoStage";
-import { studioPhoto } from "./StudioPhoto";
-import { useState, useRef, useEffect, lazy, Suspense } from "react";
+import MannequinAI from "./MannequinAI";
+import GarmentRack from "./GarmentRack";
+import { useState, useRef, useEffect } from "react";
 import type { Product, ProductColor } from "./types";
 import type { Lang } from "./i18n/translations";
 import { formatUZS } from "./utils/format";
 import "./room.css";
-const Model = lazy(() => import("./Model"));
-function Hanger({ i, url }: { i: number; url?: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const [fallback, setFallback] = useState(false);
-  useEffect(() => {
-    let active = true;
-    const el = ref.current!;
-    if (!url || !el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
-        observer.disconnect();
-        studioPhoto(url)
-          .then((src) => {
-            if (!active) return;
-            el.width = src.width;
-            el.height = src.height;
-            el.getContext("2d")!.drawImage(src, 0, 0);
-          })
-          .catch(() => {
-            if (active) setFallback(true);
-          });
-      },
-      { rootMargin: "180px" },
-    );
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      active = false;
-    };
-  }, [url]);
-  return (
-    <div className="hanger" aria-hidden>
-      {i !== 2 && (
-        <svg viewBox="0 0 100 40">
-          <path
-            d="M44 8a6 6 0 1 1 8 6l-2 7"
-            stroke="#765339"
-            strokeWidth="1.7"
-            fill="none"
-          />
-          <path
-            d="M7 38Q6 33 10 32L50 18 90 32Q94 33 93 38L50 26Z"
-            fill="#94603b"
-          />
-          {i === 1 && (
-            <path
-              d="M9 36H91M30 33v8M70 33v8"
-              stroke="#6a4832"
-              strokeWidth="3"
-            />
-          )}
-        </svg>
-      )}
-      {!url ? "—" : fallback ? <img alt="" src={url} /> : <canvas ref={ref} />}
-    </div>
-  );
-}
-// Damped pendulum driven by a lateral impulse from selection or rail scrolling.
-function swing(el: Element | null, speed: number) {
-  if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  el.getAnimations().forEach((a) => a.cancel());
-  const frames = Array.from({ length: 61 }, (_, j) => {
-    const t = j / 40;
-    return {
-      transform:
-        "rotate(" + speed * Math.exp(-3.4 * t) * Math.sin(13 * t) + "deg)",
-    };
-  });
-  el.animate(frames, { duration: 1500 });
-}
-function dress(button: HTMLButtonElement, slot: number) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const room = button.closest("dialog"),
-    src = button.querySelector("canvas");
-  const stage = room?.querySelector(".studio");
-  if (!room || !src || !stage || !src.width) return;
-  const start = src.getBoundingClientRect(),
-    end = stage.getBoundingClientRect(),
-    origin = room.getBoundingClientRect();
-  const copy = document.createElement("canvas");
-  copy.width = src.width;
-  copy.height = src.height;
-  copy.getContext("2d")!.drawImage(src, 0, 0);
-  copy.className = "flying";
-  Object.assign(copy.style, {
-    left: start.left - origin.left + "px",
-    top: start.top - origin.top + "px",
-    width: start.width + "px",
-    height: start.height + "px",
-  });
-  room.querySelector(".flying")?.remove();
-  room.append(copy);
-  const dx = end.left + end.width / 2 - start.left - start.width / 2;
-  const dy =
-    end.top +
-    end.height * [0.34, 0.68, 0.9][slot] -
-    start.top -
-    start.height / 2;
-  const scale = (end.height * [0.32, 0.46, 0.09][slot]) / start.height;
-  const frames = Array.from({ length: 31 }, (_, j) => {
-    const t = j / 30;
-    // Parabolic flight with a small damped settling motion at the end.
-    const y = dy * t - 4 * 85 * t * (1 - t);
-    const size =
-      1 + (scale - 1) * t + 0.12 * Math.sin(t * 10) * Math.exp(-2 * t);
-    return {
-      transform: "translate(" + dx * t + "px," + y + "px) scale(" + size + ")",
-      opacity: Math.min(1, (1 - t) * 4),
-    };
-  });
-  copy.animate(frames, { duration: 490 }).finished.finally(() => copy.remove());
-}
+import "./rack.css";
 function photo(p: Product | undefined, index = 0) {
   return p?.colors[index]?.image || (index === 0 ? p?.image : undefined);
 }
@@ -158,7 +47,6 @@ export default function Room({
   const [weight, setWeight] = useState("");
   const validHeight = +height >= 80 && +height <= 250;
   const validWeight = +weight >= 15 && +weight <= 350;
-  const last = useRef(0);
   const [picks, set] = useState<Record<number, Pick>>(() => {
     const initial: Record<number, Pick> = {};
     if (initialProduct && initialPick) {
@@ -192,9 +80,6 @@ export default function Room({
       p?.colors[picks[j].color]?.hex || ["#eee7dd", "#68645e", "#393632"][j],
   );
   const urls = items.map((p, j) => photo(p, picks[j]?.color) || p?.image);
-  const tints = items.map((p, j) =>
-    p && !photo(p, picks[j]?.color) ? colors[j] : undefined,
-  );
   const total = items.reduce((n, p) => n + (p?.price || 0), 0);
   const missing = items.findIndex(
     (p, j) =>
@@ -206,26 +91,12 @@ export default function Room({
       old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     el.showModal();
+    el.focus({ preventScroll: true });
     return () => {
       el.close();
       document.body.style.overflow = old;
     };
   }, []);
-  const rail = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const active = rail.current?.querySelector<HTMLElement>(
-      '[aria-pressed="true"]',
-    );
-    if (active && rail.current) {
-      const row = rail.current;
-      row.scrollLeft =
-        active.getBoundingClientRect().left -
-        row.getBoundingClientRect().left +
-        row.scrollLeft;
-      last.current = row.scrollLeft;
-    }
-  }, [i]);
-
   function update(v: Pick) {
     set({ ...picks, [i]: v });
   }
@@ -278,19 +149,14 @@ export default function Room({
           setPerson={setPerson}
         />
       ) : (
-        <div className="studio">
-          <Suspense fallback={<span>{ru ? "Загрузка…" : "Yuklanmoqda…"}</span>}>
-            <Model
-              height={validHeight ? +height : 177}
-              weight={validWeight ? +weight : undefined}
-              photos={urls}
-              tints={tints}
-              colors={colors}
-              style={items[0]?.nameUz || ""}
-              ru={ru}
-            />
-          </Suspense>
-        </div>
+        <MannequinAI
+          ru={ru}
+          photos={urls}
+          colors={colors}
+          height={validHeight ? +height : 177}
+          weight={validWeight ? +weight : undefined}
+          valid={(!height || validHeight) && (!weight || validWeight)}
+        />
       )}
       <section>
         <div className="photoMode">
@@ -356,60 +222,22 @@ export default function Room({
             </button>
           ))}
         </div>
-        <div
-          className="rail"
-          ref={rail}
-          key={i}
-          onClickCapture={(e) => {
-            if (i !== 2)
-              swing(
-                (e.target as Element)
-                  .closest("button")
-                  ?.querySelector(".hanger") || null,
-                15,
-              );
+        <GarmentRack
+          ru={ru}
+          slot={i}
+          garments={list.filter((p) => slot(p) === i)}
+          current={current}
+          variant={urls[i]}
+          money={money}
+          select={(p) => {
+            if (current !== p)
+              update({
+                id: p.id,
+                color: 0,
+                size: p.sizes.length === 1 ? p.sizes[0] : "",
+              });
           }}
-          onScroll={(e) => {
-            const el = e.currentTarget,
-              delta = el.scrollLeft - last.current;
-            last.current = el.scrollLeft;
-            if (i === 2 || Math.abs(delta) < 3) return;
-            el.querySelectorAll(".hanger").forEach((h) => {
-              if (!h.getAnimations().length) swing(h, Math.sign(delta) * 9);
-            });
-          }}
-        >
-          {list
-            .filter((p) => slot(p) === i)
-            .map((p) => (
-              <button
-                key={p.id}
-                aria-pressed={current === p}
-                onClick={(e) => {
-                  if (!personal) dress(e.currentTarget, i);
-                  update(
-                    current === p
-                      ? pick
-                      : {
-                          id: p.id,
-                          color: 0,
-                          size: p.sizes.length === 1 ? p.sizes[0] : "",
-                        },
-                  );
-                }}
-              >
-                <Hanger
-                  key={current === p ? pick.color : 0}
-                  i={i}
-                  url={photo(p, current === p ? pick.color : 0) || p.image}
-                />
-                <span>{name(p)}</span>
-                <b>{money(p.price)}</b>
-              </button>
-            ))}
-          {!list.some((p) => slot(p) === i) &&
-            (ru ? "Нет в наличии" : "Hozircha mavjud emas")}
-        </div>
+        />
         {current ? (
           <div className="choice">
             {(current.colors[pick.color]?.image || current.image) && (
@@ -426,7 +254,7 @@ export default function Room({
             )}
             <div>
               <strong>{name(current)}</strong>
-              {personal && !photo(current, pick.color) && (
+              {!photo(current, pick.color) && (
                 <p>
                   {ru
                     ? "ИИ оценит цвет по образцу."

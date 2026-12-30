@@ -21,9 +21,13 @@ View your app in AI Studio: https://ai.studio/apps/48d66810-c971-4e2d-9fb0-33561
 
 ## Francolli virtual fitting room
 
-Open `/#try-on` or choose **Kiyinish xonasi** from the menu. Use HTTPS or localhost for camera access. Choose a front-facing, fully clothed photo with the shoes visible. The mannequin stays front-facing. Height and weight adjust its proportions. Product photos work best against a neutral background. The result is an approximation and does not predict sizing.
+Open `/#try-on` or choose **Kiyinish xonasi** from the menu. Slide the rack, drag with a mouse or use the arrow keys to browse. Select one piece per category. The mannequin faces forward. Optional height and weight fields guide the AI through relative body proportions. The result is a visual approximation and does not predict sizing.
 
-Both modes call the same cloud-only endpoint. Selecting a photo or changing clothes does not send a try-on request. **Kiyib ko‘rish** submits the photo. In the 3D room, **AI bilan moslash** sends a full-body render from the front and the selected catalog images. The default front view uses a pre-rendered Cloudflare portrait of the formal outfit. Up to eight generated mannequin views are reused in page memory by clothing, color, and measurements. Configured services may process these images under their own terms. The function does not store them and returns non-cacheable responses. The camera stream stops on capture, cancellation or exit.
+The default formal outfit uses a pre-rendered Cloudflare portrait. A changed outfit shows a neutral AI portrait until the customer presses **AI bilan moslash**. This submits the neutral portrait, proportions and selected product photos to the cloud. The page reuses up to eight cloud-generated mannequin portraits by clothing, color and measurements. Browsing costs no AI requests. A failed request leaves the selection intact for retry.
+
+For **Mening suratim**, choose a front-facing, fully clothed photo with shoes visible. Camera capture requires HTTPS or localhost. The camera stream stops on capture, cancellation or exit. **Kiyib ko‘rish** submits the photo to the same cloud endpoint. Configured services may process these images under their own terms. The function does not store them and returns non-cacheable responses.
+
+The rack uses a single lazy-loaded WebGL canvas for visible garments. Native scrolling and CSS transforms keep it usable on slower devices or when WebGL is unavailable. Reduced motion settings disable the spring effects. To refresh the bundled display textures after updating studio photos, run `node scripts/prepare-rack.cjs` with `sharp` available and commit the resulting `public/assets/rack` files and `src/rackTextures.json`. The build uses these checked-in assets. AI requests always use the original catalog sources.
 
 ### Cloud rendering on Vercel
 
@@ -33,4 +37,4 @@ Use **Project → Settings → Environment Variables** with the Production scope
 2. To enable OpenRouter, set `OPENROUTER_API_KEY`. Only explicitly free image-to-image models are eligible. If none are listed the adapter sends no photo to OpenRouter.
 3. Vercel AI Gateway uses the project's existing identity and shared credit check. Project access and model eligibility are required. A model-specific limit advances to another eligible model. Exhausted accounts, unavailable services and missing credentials advance to the next configured cloud service. If all are unavailable the customer can retry without reselecting clothes. Content refusals stop the request. `FRANCOLLI_AI_DISABLED=1` disables server processing.
 
-Run `npm run lint`, `node --import tsx --test fitRouter.test.ts` and `npm run build`. The serverless cloud endpoint is intended for Vercel. The 3D viewer works independently in local development.
+Run `npm run lint`, `node --import tsx --test departments.test.ts fitRouter.test.ts rack.test.ts` and `npm run build`. The serverless cloud endpoint is intended for Vercel. The 3D rack works independently in local development.

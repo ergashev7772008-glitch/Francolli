@@ -1,66 +1,67 @@
-import type { BufferGeometry } from "three";
+// Only dimensionless proportions leave the browser. The mannequin is a visual
+// approximation, not a prediction of the correct size.
+export interface Proportions {
+  stature: number;
+  breadth: number;
+}
 
-// Coordinates in cm. Shape is an illustration, not a size recommendation.
-// The same vertical profile moves the jacket, sleeves and waistband together.
-const profile = [
-  // y, lateral response, front/back response
-  [0, 0, 0],
-  [10, 0, 0],
-  [38, 0.45, 0.5],
-  [50, 0.48, 0.56],
-  [78, 0.83, 0.92],
-  [92, 0.9, 1.05],
-  [107, 1.05, 1.32],
-  [118, 0.94, 1.18],
-  [131, 0.68, 0.86],
-  [141, 0.49, 0.54],
-  [148, 0.24, 0.28],
-  [154, 0.1, 0.13],
-  [160, 0, 0],
-  [177, 0, 0],
-];
-export function fitBody(g: BufferGeometry, cm: number, kg?: number) {
-  const p = g.getAttribute("position"),
-    normal = g.getAttribute("normal");
-  if (!p) return;
-  const rest = (g.userData.rest ??= {
-    pos: p.array.slice(),
-    norm: normal.array.slice(),
-  });
+export function proportions(cm: number, kg?: number): Proportions {
   const height = cm / 177;
-  const frame = height ** 0.54;
-  // Volume follows mass. Smoothly limit extreme estimates without hard cutoffs.
-  const change =
+  const shape =
     kg === undefined
       ? 0
       : 0.52 * Math.tanh(Math.log(kg / (72 * height ** 2)) * 0.98);
-  for (let i = 0; i < p.count; i++) {
-    const j = i * 3,
-      x = rest.pos[j],
-      y = rest.pos[j + 1],
-      z = rest.pos[j + 2];
-    let k = 1;
-    while (k < profile.length - 1 && profile[k][0] < y) k++;
-    const a = profile[k - 1],
-      b = profile[k],
-      t = (y - a[0]) / (b[0] - a[0]);
-    const width = frame * (1 + change * (a[1] + t * (b[1] - a[1])));
-    const depth = frame * (1 + change * (a[2] + t * (b[2] - a[2])));
-    // Keep the head and hands close to their natural proportions.
-    const skull = Math.max(0, Math.min(1, (y - 151) / 5));
-    const head = height ** 0.4;
-    const sx = width * (1 - skull) + head * skull,
-      sz = depth * (1 - skull) + head * skull;
-    const sy = y > 154 ? head : (cm - 23 * head) / 154;
-    const py = y > 154 ? cm - (177 - y) * head : y * sy;
-    p.setXYZ(i, x * sx, py, z * sz);
-    const nx = rest.norm[j] / sx,
-      ny = rest.norm[j + 1] / sy,
-      nz = rest.norm[j + 2] / sz;
-    const length = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-    normal.setXYZ(i, nx / length, ny / length, nz / length);
-  }
-  p.needsUpdate = normal.needsUpdate = true;
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
+  return {
+    stature: Math.round(100 * height),
+    breadth: Math.round(100 * height ** -0.46 * (1 + shape)),
+  };
+}
+
+export function validProportions(value: Proportions): boolean {
+  return (
+    !!value &&
+    Number.isInteger(value.stature) &&
+    value.stature >= 45 &&
+    value.stature <= 142 &&
+    Number.isInteger(value.breadth) &&
+    value.breadth >= 38 &&
+    value.breadth <= 222
+  );
+}
+
+export function describeShape(shape?: Proportions) {
+  if (
+    !shape ||
+    !validProportions(shape) ||
+    (shape.stature === 100 && shape.breadth === 100)
+  )
+    return "Keep the same body proportions.";
+  const { stature, breadth } = shape;
+  const build =
+    breadth > 121
+      ? "broad, full waist, chest and thighs"
+      : breadth > 106
+        ? "slightly wider torso and thighs"
+        : breadth < 84
+          ? "slender body with a narrow waist"
+          : breadth < 96
+            ? "slightly leaner frame"
+            : "regular build";
+  const height =
+    stature > 104
+      ? "taller proportions with longer limbs"
+      : stature < 96
+        ? "shorter proportions with shorter limbs"
+        : "average stature";
+  return (
+    "Adjust the mannequin before dressing it: " +
+    height +
+    ", " +
+    build +
+    ". Relative to the guide, use " +
+    stature +
+    "% stature and " +
+    breadth +
+    "% body width relative to height. Tailor the fit to that silhouette while preserving realistic anatomy."
+  );
 }
