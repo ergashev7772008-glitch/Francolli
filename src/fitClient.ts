@@ -37,6 +37,10 @@ async function cloudFit(
   source: "photo" | "mannequin",
   signal: AbortSignal,
 ) {
+  const base = new Image();
+  base.src = person;
+  await base.decode();
+  const aspect = base.naturalWidth / base.naturalHeight;
   const items = await Promise.all(
     urls.flatMap((url, slot) =>
       url
@@ -57,19 +61,28 @@ async function cloudFit(
     method: "POST",
     headers: { "content-type": "application/json" },
     signal:
-      typeof AbortSignal.any === "function" && typeof AbortSignal.timeout === "function"
+      typeof AbortSignal.any === "function" &&
+      typeof AbortSignal.timeout === "function"
         ? AbortSignal.any([signal, AbortSignal.timeout(110000)])
         : signal,
-    body: JSON.stringify({ action: "try-on", source, person, items }),
+    body: JSON.stringify({ action: "try-on", source, person, items, aspect }),
   });
   if (!r.ok || !r.headers.get("content-type")?.startsWith("image/")) {
     const problem = await r.json().catch(() => ({}));
     throw Error(problem.state || "service");
   }
-  return r.blob();
+  const provider = r.headers.get("X-Francolli-AI");
+  const method: Method =
+    provider === "Cloudflare" ||
+    provider === "OpenRouter" ||
+    provider === "Vercel"
+      ? provider
+      : "cloud";
+  return { blob: await r.blob(), method };
 }
 
-export type Method = "cloud" | "device" | "fallback";
+export type Method =
+  "Cloudflare" | "OpenRouter" | "Vercel" | "cloud" | "device" | "fallback";
 export async function requestFit(
   input: FitInput,
   cloud: boolean,
@@ -78,10 +91,7 @@ export async function requestFit(
   const { person, urls, colors, source, signal } = input;
   if (cloud) {
     try {
-      return {
-        blob: await cloudFit(person, urls, colors, source, signal),
-        method: "cloud",
-      };
+      return await cloudFit(person, urls, colors, source, signal);
     } catch (e) {
       signal.throwIfAborted();
       // Explicit rejections and malformed input are terminal.
@@ -111,10 +121,14 @@ export async function requestFit(
   return { blob, method: cloud ? "fallback" : "device" };
 }
 export function methodLabel(method: Method, ru: boolean) {
-  if (method === "cloud")
-    return ru
-      ? "Облачный ИИ · Посадка примерная"
-      : "Bulutli AI · Kiyimning turishi taxminiy";
+  if (method !== "device" && method !== "fallback") {
+    const provider = method === "cloud" ? "" : " · " + method;
+    return (
+      (ru ? "Облачный ИИ" : "Bulutli AI") +
+      provider +
+      (ru ? " · Посадка примерная" : " · Kiyimning turishi taxminiy")
+    );
+  }
   if (method === "fallback")
     return ru
       ? "Облако недоступно. Примерка выполнена на устройстве."

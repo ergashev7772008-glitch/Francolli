@@ -31,8 +31,10 @@ export default async function handler(
     CLOUDFLARE_API_TOKEN: token,
     OPENROUTER_API_KEY: key,
   } = process.env;
+  const hasCloudflare = account && token && /^[a-f0-9]{32}$/i.test(account);
   if (req.method === "GET") {
-    if (account && token) return reply(200, "configured");
+    if (hasCloudflare) return reply(200, "configured");
+    if (account || token) return reply(200, "check-cloudflare");
     try {
       return reply(200, availability(await gateway.getCredits()));
     } catch {
@@ -53,6 +55,7 @@ export default async function handler(
   if (!req.body || typeof req.body !== "object") return reply(400, "input");
   const {
     person,
+    aspect,
     items,
     action,
     source = "photo",
@@ -93,10 +96,9 @@ export default async function handler(
   recent.set(client, [...hits, now]);
   active++;
   try {
-    const outfit = { person, items, source };
+    const outfit = { person, items, source, aspect };
     const providers = [];
-    if (account && token && /^[a-f0-9]{32}$/i.test(account))
-      providers.push(cloudflare(outfit, account, token));
+    if (hasCloudflare) providers.push(cloudflare(outfit, account, token));
     if (key) providers.push(openRouter(outfit, key));
     // Gateway models share one balance. A failed credit check must never allow
     // generation, even if there's still time left in this request.
@@ -138,6 +140,7 @@ export default async function handler(
       !["image/png", "image/jpeg", "image/webp"].includes(image.mediaType)
     )
       return reply(502, "empty");
+    res.setHeader("X-Francolli-AI", response.provider ?? "Vercel");
     res.setHeader("Content-Type", image.mediaType);
     res.end(Buffer.from(image.uint8Array));
   } catch {

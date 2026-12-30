@@ -370,7 +370,9 @@ export default function Room({
                 checked={cloud}
                 onChange={(e) => setCloud(e.target.checked)}
               />
-              {ru ? "Попробовать облачный ИИ" : "Bulutli AI’ni sinash"}
+              {ru
+                ? "Реалистичное фото с облачным ИИ"
+                : "Realistik surat uchun bulutli AI"}
             </label>
             <p>
               {cloud

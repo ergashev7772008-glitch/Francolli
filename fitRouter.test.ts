@@ -89,6 +89,7 @@ test("Missing balance never sends a photo", async () => {
 import {
   cloudflare,
   freeEditors,
+  frame,
   openRouter,
   tryProviders,
   type Outfit,
@@ -236,4 +237,68 @@ test("Multi-reference editing goes to the next configured provider on quota", as
   );
   assert.equal(requests.length, 3);
   assert.equal(result.output?.mediaType, "image/jpeg");
+});
+test("Cloud framing retains portrait, landscape, square and bounded dimensions", () => {
+  assert.deepEqual(frame(), { width: 768, height: 1024 });
+  assert.deepEqual(frame(9 / 16), { width: 576, height: 1024 });
+  assert.deepEqual(frame(16 / 9), { width: 1024, height: 576 });
+  assert.deepEqual(frame(1), { width: 1024, height: 1024 });
+  assert.deepEqual(frame(9999), { width: 1024, height: 256 });
+  assert.deepEqual(frame(NaN), frame());
+});
+test("A camera photo keeps its shape in the Cloudflare request", async (context) => {
+  context.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, opts: RequestInit) => {
+      const body = opts.body as FormData;
+      assert.equal(body.get("width"), "576");
+      assert.equal(body.get("height"), "1024");
+      assert.match(String(body.get("prompt")), /original photo/);
+      return Response.json({ success: true, result: { image: "/9j/" } });
+    },
+  );
+  const result = await cloudflare(
+    { ...sample, source: "photo", aspect: 9 / 16 },
+    "account",
+    "token",
+  )(signal);
+  assert.equal(result.provider, "Cloudflare");
+  assert.equal(result.state, "done");
+});
+test("Try image-only free editors beyond the first four without repeating IDs", async (context) => {
+  const editors = Array.from({ length: 5 }, (_, i) => ({
+    ...editor,
+    id: "test/" + i + ":free",
+    architecture: { ...editor.architecture, output_modalities: ["image"] },
+  }));
+  const seen: string[] = [];
+  context.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, opts: RequestInit) => {
+      if (url.endsWith("/models"))
+        return Response.json({ data: [editors[0], ...editors] });
+      const input = JSON.parse(opts.body as string);
+      seen.push(input.model);
+      assert.deepEqual(input.modalities, ["image"]);
+      if (input.model !== editors[4].id)
+        return Response.json(
+          { error: { code: 429, message: "model overloaded" } },
+          { status: 429 },
+        );
+      return Response.json({
+        choices: [
+          { message: { images: [{ image_url: { url: sample.person } }] } },
+        ],
+      });
+    },
+  );
+  const result = await openRouter(sample, "key")(signal);
+  assert.equal(result.provider, "OpenRouter");
+  assert.equal(result.state, "done");
+  assert.deepEqual(
+    seen,
+    editors.map((e) => e.id),
+  );
 });
