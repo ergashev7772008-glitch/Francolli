@@ -302,3 +302,24 @@ test("Try image-only free editors beyond the first four without repeating IDs", 
     editors.map((e) => e.id),
   );
 });
+
+import { cloudflarePage, cloudflareStatus } from "./src/cloudflareSetup.js";
+test("Cloudflare setup distinguishes absent fields and never displays credential values", () => {
+  const account = "a".repeat(32),
+    token = "sample-token-for-test";
+  assert.equal(cloudflareStatus(undefined, token).id, "missing");
+  assert.equal(cloudflareStatus(account, "").key, "missing");
+  assert.equal(cloudflareStatus("not-an-id", token).id, "invalid");
+  assert.equal(cloudflareStatus(account, "Bearer " + token).key, "invalid");
+  const ready = cloudflareStatus(account, token);
+  assert.equal(ready.configured, true);
+  for (const status of [
+    ready,
+    cloudflareStatus(account, "Bearer " + token),
+    cloudflareStatus(undefined, token),
+  ]) {
+    const page = cloudflarePage(status);
+    assert.equal(page.includes(account), false);
+    assert.equal(page.includes(token), false);
+  }
+});

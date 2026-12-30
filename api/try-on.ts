@@ -1,4 +1,5 @@
 import { generateImage, gateway } from "ai";
+import { cloudflareStatus, cloudflarePage } from "../src/cloudflareSetup.js";
 import { availability, createRouter } from "../src/fitRouter.js";
 import {
   cloudflare,
@@ -26,14 +27,24 @@ export default async function handler(
   if (!["production", "preview"].includes(process.env.VERCEL_ENV || ""))
     return reply(403, "setup");
   if (process.env.FRANCOLLI_AI_DISABLED === "1") return reply(503, "setup");
-  const {
-    CLOUDFLARE_ACCOUNT_ID: account,
-    CLOUDFLARE_API_TOKEN: token,
-    OPENROUTER_API_KEY: key,
-  } = process.env;
-  const hasCloudflare = account && token && /^[a-f0-9]{32}$/i.test(account);
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  const key = process.env.OPENROUTER_API_KEY;
+  const status = cloudflareStatus(account, token);
   if (req.method === "GET") {
-    if (hasCloudflare) return reply(200, "configured");
+    if (
+      new URL(req.url ?? "/", "https://localhost").searchParams.get("check") ===
+      "cloudflare"
+    ) {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("X-Robots-Tag", "noindex");
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+      );
+      return res.end(cloudflarePage(status));
+    }
+    if (status.configured) return reply(200, "configured");
     if (account || token) return reply(200, "check-cloudflare");
     try {
       return reply(200, availability(await gateway.getCredits()));
@@ -98,7 +109,8 @@ export default async function handler(
   try {
     const outfit = { person, items, source, aspect };
     const providers = [];
-    if (hasCloudflare) providers.push(cloudflare(outfit, account, token));
+    if (status.configured && account && token)
+      providers.push(cloudflare(outfit, account, token));
     if (key) providers.push(openRouter(outfit, key));
     // Gateway models share one balance. A failed credit check must never allow
     // generation, even if there's still time left in this request.
