@@ -1,3 +1,8 @@
+import {
+  referenceGroups,
+  type Reference,
+  type ReferenceImage,
+} from "./fitSlots";
 import type { Proportions } from "./Proportions";
 export const fittingMessage = (ru: boolean) =>
   ru ? "Подбираем одежду по фигуре…" : "Kiyimingiz moslanayapti…";
@@ -13,12 +18,22 @@ export async function jpeg(url: string, side: number, limit: number) {
 }
 
 export function compress(
-  image: HTMLImageElement | HTMLVideoElement,
+  image: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement,
   side = 1536,
   limit = 1800000,
 ) {
-  const w = "videoWidth" in image ? image.videoWidth : image.naturalWidth;
-  const h = "videoHeight" in image ? image.videoHeight : image.naturalHeight;
+  const w =
+    "videoWidth" in image
+      ? image.videoWidth
+      : "naturalWidth" in image
+        ? image.naturalWidth
+        : image.width;
+  const h =
+    "videoHeight" in image
+      ? image.videoHeight
+      : "naturalHeight" in image
+        ? image.naturalHeight
+        : image.height;
   if (!w || !h) throw Error("file");
   const canvas = document.createElement("canvas"),
     ratio = Math.min(1, side / Math.max(w, h));
@@ -35,6 +50,53 @@ export function compress(
   throw Error("file");
 }
 
+// Leave the customer and each standalone garment untouched. For large
+// outfits, combine only catalog references, preserving their panel order.
+async function makeReference(
+  group: (Reference & { url: string })[],
+): Promise<ReferenceImage> {
+  const [{ slot, color, url }, ...others] = group;
+  if (!others.length)
+    return { slot, color, photo: await jpeg(url, 880, 730000) };
+  const images = await Promise.all(
+    group.map(async (ref) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = ref.url;
+      await img.decode();
+      return img;
+    }),
+  );
+  const canvas = document.createElement("canvas");
+  const cell = images.length === 2 ? 576 : 416;
+  canvas.width = cell * images.length;
+  canvas.height = 800;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  images.forEach((img, index) => {
+    const scale = Math.min(
+      (cell - 16) / img.naturalWidth,
+      784 / img.naturalHeight,
+    );
+    const width = scale * img.naturalWidth,
+      height = scale * img.naturalHeight;
+    ctx.drawImage(
+      img,
+      index * cell + (cell - width) / 2,
+      (800 - height) / 2,
+      width,
+      height,
+    );
+  });
+  return {
+    slot,
+    color,
+    extra: others.map(({ slot, color }) => ({ slot, color })),
+    photo: compress(canvas, 1280, 730000),
+  };
+}
+
 export async function requestFit(
   person: string,
   urls: (string | undefined)[],
@@ -49,18 +111,11 @@ export async function requestFit(
   base.src = person;
   await base.decode();
   const aspect = base.naturalWidth / base.naturalHeight;
+  const refs = urls.flatMap((url, slot) =>
+    url ? [{ url, slot, color: colors[slot] }] : [],
+  );
   const items = await Promise.all(
-    urls.flatMap((url, slot) =>
-      url
-        ? [
-            jpeg(url, 880, 730000).then((photo) => ({
-              photo,
-              slot,
-              color: colors[slot],
-            })),
-          ]
-        : [],
-    ),
+    referenceGroups(refs).map(makeReference),
   ).catch(() => {
     throw Error("reference");
   });

@@ -72,8 +72,7 @@ async function prepare(name) {
 (async () => {
   fs.mkdirSync(dest, { recursive: true });
   for (const name of fs.readdirSync(path.join(assets, "studio"))) {
-    if (!name.startsWith("prod_") || /belt|duffle|cap|sling|giftbox/.test(name))
-      continue;
+    if (!name.startsWith("prod_")) continue;
     await prepare(name);
   }
   const files = fs

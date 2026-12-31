@@ -24,12 +24,16 @@ export default function PhotoStage({
   colors,
   person,
   setPerson,
+  autoPhoto,
+  allowPhoto,
 }: {
   ru: boolean;
   urls: (string | undefined)[];
   colors: string[];
   person: string;
   setPerson: (p: string) => void;
+  autoPhoto: boolean;
+  allowPhoto: (v: boolean) => void;
 }) {
   const t = (uz: string, rs: string) => (ru ? rs : uz);
   const gallery = useRef<HTMLInputElement>(null),
@@ -58,6 +62,7 @@ export default function PhotoStage({
     [result],
   );
   function clear() {
+    clearTimeout(pending.current);
     request.current?.abort();
     working(false);
     setResult("");
@@ -72,7 +77,10 @@ export default function PhotoStage({
     clear();
     open(false);
     setPerson(data);
-    if (!data) expand(false);
+    if (!data) {
+      expand(false);
+      allowPhoto(false);
+    }
   }
   async function upload(el: HTMLInputElement) {
     const file = el.files?.[0];
@@ -96,6 +104,7 @@ export default function PhotoStage({
     }
   }
   function startCamera() {
+    clearTimeout(pending.current);
     fileVersion.current++;
     setNotice("");
     if (typeof navigator.mediaDevices?.getUserMedia === "function") open(true);
@@ -103,7 +112,14 @@ export default function PhotoStage({
   }
   const count = urls.filter(Boolean).length;
   const showPrivacy = !result && !busy && count > 0 && !notice;
+  const pending = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!person || !autoPhoto || count < 3 || camera) return;
+    pending.current = window.setTimeout(() => void run(), 950);
+    return () => clearTimeout(pending.current);
+  }, [signature, person, autoPhoto]);
   async function run() {
+    clearTimeout(pending.current);
     if (!person || !count || busy) return;
     clear();
     working(true);
@@ -175,12 +191,17 @@ export default function PhotoStage({
               {t("Kamera", "Камера")}
             </button>
           </div>
-          <p className="aiPrivacy">
+          <label className="autoPhoto">
+            <input
+              type="checkbox"
+              checked={autoPhoto}
+              onChange={(e) => allowPhoto(e.target.checked)}
+            />
             {t(
-              "Suratingiz faqat «Kiyib ko‘rish»ni bosganingizda bulutli AI xizmatiga yuboriladi.",
-              "Фото отправится облачному сервису ИИ только после нажатия «Примерить».",
+              "Kiyim tanlashda suratimni bulutli AI qayta ishlashiga roziman.",
+              "Разрешаю облачному ИИ обрабатывать фото при подборе вещей.",
             )}
-          </p>
+          </label>
         </div>
       ) : (
         <>

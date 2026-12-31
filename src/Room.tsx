@@ -1,4 +1,6 @@
 import { fittingSlot as slot } from "./departments";
+import { slots } from "./fitSlots";
+import RoomGuide from "./RoomGuide";
 import PhotoStage from "./PhotoStage";
 import MannequinAI from "./MannequinAI";
 import GarmentRack from "./GarmentRack";
@@ -28,9 +30,8 @@ export default function Room({
   cart: () => void;
 }) {
   const ru = lang === "ru",
-    labels = ru
-      ? ["Верх", "Брюки", "Обувь"]
-      : ["Ustki kiyim", "Shimlar", "Poyabzal"];
+    labels = slots.map((s) => s[lang]);
+  const [autoPhoto, allowPhoto] = useState(false);
   const list = products.filter(
     (p) =>
       p.inStock !== false && p.colors.length && p.sizes.length && slot(p) >= 0,
@@ -53,19 +54,6 @@ export default function Room({
       initial[slot(initialProduct)] = initialPick;
       return initial;
     }
-    [
-      "francolli-taupe-knit-blazer",
-      "francolli-brown-wool-trousers",
-      "francolli-black-oxford-shoes",
-    ].forEach((id, index) => {
-      const p = list.find((p) => p.id === id && slot(p) === index);
-      if (p)
-        initial[index] = {
-          id,
-          color: 0,
-          size: p.sizes.length === 1 ? p.sizes[0] : "",
-        };
-    });
     return initial;
   });
   const items = labels.map((_, j) =>
@@ -76,8 +64,7 @@ export default function Room({
   const name = (p: Product) => (ru ? p.nameRu : p.nameUz);
   const money = (n: number) => formatUZS(n, lang);
   const colors = items.map(
-    (p, j) =>
-      p?.colors[picks[j].color]?.hex || ["#eee7dd", "#68645e", "#393632"][j],
+    (p, j) => p?.colors[picks[j].color]?.hex || "#393632",
   );
   const urls = items.map((p, j) => photo(p, picks[j]?.color) || p?.image);
   const total = items.reduce((n, p) => n + (p?.price || 0), 0);
@@ -131,6 +118,7 @@ export default function Room({
       </dialog>
       <div className="fitTitle">
         <h2 id="roomtitle">{ru ? "Примерочная" : "Kiyinish xonasi"}</h2>
+        <RoomGuide ru={ru} />
         {items.some(Boolean) && (
           <button className="resetPicks" onClick={() => set({})}>
             {ru ? "Снять всё" : "Tozalash"}
@@ -147,6 +135,8 @@ export default function Room({
           urls={urls}
           person={person}
           setPerson={setPerson}
+          autoPhoto={autoPhoto}
+          allowPhoto={allowPhoto}
         />
       ) : (
         <MannequinAI
@@ -215,12 +205,15 @@ export default function Room({
           </>
         )}
         <div className="categories">
-          {labels.map((l, j) => (
-            <button key={l} aria-pressed={i === j} onClick={() => tab(j)}>
-              {l}
-              {items[j] ? " ✓" : ""}
-            </button>
-          ))}
+          {labels.map(
+            (l, j) =>
+              list.some((p) => slot(p) === j) && (
+                <button key={l} aria-pressed={i === j} onClick={() => tab(j)}>
+                  {l}
+                  {items[j] ? " ✓" : ""}
+                </button>
+              ),
+          )}
         </div>
         <GarmentRack
           ru={ru}

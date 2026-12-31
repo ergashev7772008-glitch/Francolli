@@ -52,3 +52,9 @@ export function advance(
   }
   return true;
 }
+
+// Smoothly transfer visual emphasis at the midpoint of a swipe.
+export function focusScale(offset: number, pitch: number, depth: number) {
+  const t = Math.min(1, Math.abs(offset) / pitch);
+  return 1.055 - 0.335 * t * t * (3 - 2 * t) + 0.012 * depth;
+}

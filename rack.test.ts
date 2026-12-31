@@ -1,9 +1,10 @@
+import { referenceGroups, validReferences, slots } from "./src/fitSlots.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PRODUCTS } from "./src/data/catalog.js";
 import { fittingSlot } from "./src/departments.js";
-import { advance, suspension } from "./src/rackMotion.js";
+import { advance, suspension, focusScale } from "./src/rackMotion.js";
 import { proportions, validProportions } from "./src/Proportions.js";
 import { description } from "./src/fitProviders.js";
 
@@ -87,4 +88,52 @@ test("Only the front-facing mannequin prompt uses the body shape hint", () => {
   const photo = description({ ...outfit, source: "photo" });
   assert.doesNotMatch(photo, /taller proportions|stature/);
   assert.match(photo, /Preserve the face/);
+});
+test("Rack emphasis follows the viewport independently of selection", () => {
+  const center = focusScale(0, 130, 0),
+    side = focusScale(130, 130, 1);
+  assert.ok(center > 1.35 * side);
+  assert.equal(focusScale(-65, 130, 0), focusScale(65, 130, 0));
+  assert.ok(focusScale(65, 130, 0) > side && focusScale(65, 130, 0) < center);
+});
+test("All available pieces fit within three ordered catalog references", () => {
+  const refs = slots.map((_, slot) => ({
+    url: "image" + slot,
+    slot,
+    color: "#212121",
+  }));
+  for (let n = 1; n <= refs.length; n++) {
+    const groups = referenceGroups(refs.slice(0, n));
+    assert.equal(groups.length, Math.min(n, 3));
+    const items = groups.map(([first, ...extra]) => ({
+      ...first,
+      photo: first.url,
+      extra,
+    }));
+    assert.equal(validReferences(items), true);
+    assert.deepEqual(
+      groups
+        .flat()
+        .map((x) => x.slot)
+        .sort(),
+      refs.slice(0, n).map((x) => x.slot),
+    );
+    for (const source of ["mannequin", "photo"] as const) {
+      const prompt = description({ items, source, person: "guide" });
+      for (let i = 0; i < n; i++) assert.ok(prompt.includes(slots[i].prompt));
+      if (n > 3) assert.match(prompt, /left to right/);
+    }
+  }
+});
+test("Reference validation covers accessory metadata as well as standalone items", () => {
+  const ref = { slot: 4, color: "#343434", photo: "image" };
+  assert.equal(validReferences([ref]), true);
+  for (const invalid of [
+    { ...ref, slot: 20 },
+    { ...ref, color: "wrong" },
+    ref,
+  ]) {
+    assert.equal(validReferences([ref, { ...invalid }]), false);
+    assert.equal(validReferences([{ ...ref, extra: [invalid] }]), false);
+  }
 });

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Check } from "lucide-react";
-import { advance, suspension } from "./rackMotion";
+import { advance, suspension, focusScale } from "./rackMotion";
+import { slots } from "./fitSlots";
 import textures from "./rackTextures.json";
 import type { RackLayer } from "./RackLayer";
 import type { Product } from "./types";
@@ -38,10 +39,6 @@ export default function GarmentRack({
   const [edges, setEdges] = useState(0);
   const ids = garments.map((p) => p.id).join("\n");
   const selected = current?.id;
-  const listLabel = ru
-    ? ["Верх", "Брюки", "Обувь"]
-    : ["Ustki kiyim", "Shimlar", "Poyabzal"];
-
   useEffect(() => {
     const el = canvas.current!;
     let stopped = false;
@@ -121,7 +118,11 @@ export default function GarmentRack({
         (p) => p.card.getAttribute("aria-pressed") === "true",
       );
       if (lastWidth !== width)
-        row.scrollLeft = active ? active.x - width / 2 : 0;
+        row.scrollLeft = active
+          ? active.x - width / 2
+          : cards.length >= 3
+            ? pitch
+            : 0;
       previous = row.scrollLeft;
       velocity = 0;
       schedule();
@@ -174,7 +175,7 @@ export default function GarmentRack({
           advance(
             spring,
             dt,
-            slot === 2 ? 0 : velocity - before,
+            slot >= 2 ? 0 : velocity - before,
             part.frequency,
             chosen,
           )
@@ -182,11 +183,11 @@ export default function GarmentRack({
           active = true;
 
         const side = Math.max(-1, Math.min(1, (x / width - 0.5) * 2.5));
-        const angle = slot === 2 ? 0 : spring.angle;
+        const angle = slot >= 2 ? 0 : spring.angle;
         const yaw = motion.matches
           ? 0
           : -side * (0.4 - spring.depth * 0.3) + velocity * 0.021;
-        const scale = 1 - 0.065 * Math.abs(side) + 0.052 * spring.depth;
+        const scale = focusScale(x - width / 2, pitch, spring.depth);
         const img = part.image;
         const rendered =
           img?.complete &&
@@ -306,8 +307,7 @@ export default function GarmentRack({
   return (
     <div
       className={
-        "rackWindow " +
-        (slot === 2 ? "shelf" : slot === 1 ? "clips" : "jackets")
+        "rackWindow " + (slot >= 2 ? "shelf" : slot === 1 ? "clips" : "jackets")
       }
     >
       <canvas className="rackLayer" ref={canvas} aria-hidden="true" />
@@ -315,7 +315,7 @@ export default function GarmentRack({
         className="rail"
         ref={rail}
         role="group"
-        aria-label={listLabel[slot]}
+        aria-label={slots[slot][ru ? "ru" : "uz"]}
         onKeyDown={(e) => {
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
             return;
@@ -361,7 +361,7 @@ export default function GarmentRack({
               }}
             >
               <div className="hanger" aria-hidden>
-                {slot !== 2 && (
+                {slot < 2 && (
                   <svg viewBox="0 0 100 40" fill="none">
                     <path
                       d="M43 10C42 -1 61 0 56 11L50 17V23"

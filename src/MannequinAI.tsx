@@ -48,6 +48,7 @@ function Portrait({
     valid &&
     height === 177 &&
     (weight === undefined || weight === 72) &&
+    !photos.slice(3).some(Boolean) &&
     formal.every(
       (name, i) =>
         photos[i] === "/assets/studio/prod_" + name + ".jpg" &&
@@ -69,7 +70,18 @@ function Portrait({
   useEffect(() => {
     const cached = renders.get(frameKey);
     if (cached) setImage(URL.createObjectURL(cached));
-    return () => ref.current?.abort();
+    // Portrait is keyed to the outfit, so a change clears both the pending
+    // timer and the previous request. Never retry an error automatically.
+    const timer =
+      !cached && !initial && valid && photos.filter(Boolean).length >= 3
+        ? window.setTimeout(() => {
+            if (!attempted.current) void run();
+          }, 950)
+        : undefined;
+    return () => {
+      clearTimeout(timer);
+      ref.current?.abort();
+    };
   }, [frameKey]);
   useEffect(
     () => () => {
@@ -78,6 +90,7 @@ function Portrait({
     [image],
   );
 
+  const attempted = useRef(false);
   function cancel() {
     ref.current?.abort();
     ref.current = null;
@@ -86,6 +99,7 @@ function Portrait({
   }
   async function run() {
     if (ref.current || !valid || !hasItems || image) return;
+    attempted.current = true;
     const controller = (ref.current = new AbortController());
     report("");
     setBusy(true);
@@ -211,9 +225,7 @@ function Portrait({
                 {t("Qayta urinish", "Повторить")}
               </button>
             </div>
-          ) : !hasItems ? (
-            <p className="emptyFit">{t("Kiyim tanlang", "Выберите вещь")}</p>
-          ) : (
+          ) : !hasItems ? null : (
             <button className="renderFit" disabled={!valid} onClick={run}>
               <Sparkles size={17} />
               {t("AI bilan moslash", "Примерить с ИИ")}

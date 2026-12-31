@@ -240,29 +240,31 @@ export function createRack(canvas: HTMLCanvasElement) {
       const rig = pool[used] ?? (pool[used] = assemble());
       used++;
       const { pivot, hook, bar, clips, garment } = rig;
-      const shoe = slot === 2,
+      const shelf = slot >= 2,
         pants = slot === 1;
       const unit = height / 200;
-      const top = shoe ? 46 : pants ? 31 : 24;
+      const top = shelf ? 46 : pants ? 31 : 24;
       const ratio = image.naturalWidth / image.naturalHeight;
       const w = Math.min((pitch / unit) * 0.9, ratio * (170 - top));
       const h = w / ratio;
       pivot.visible = true;
-      pivot.position.set(x, height * (shoe ? 0.14 : 0.92), scale * 18);
+      pivot.position.set(x, height * (shelf ? 0.14 : 0.92), scale * 18);
       pivot.rotation.set(0, yaw, angle, "ZXY");
       pivot.scale.setScalar(unit * scale);
-      hook.visible = bar.visible = !shoe;
+      hook.visible = bar.visible = !shelf;
       clips.visible = pants;
       bar.geometry = pants ? shapes.clamp : shapes.wood;
       bar.scale.x = pants ? w / 60 : w / 105;
       clips.scale.x = bar.scale.x;
       clips.position.z = 13;
-      garment.geometry = shells[slot];
+      garment.geometry = shells[shelf ? 2 : slot];
       garment.scale.set(w, h, w);
-      garment.position.set(0, shoe ? h / 2 : -top - h / 2, 5);
+      garment.position.set(0, shelf ? h / 2 : -top - h / 2, 5);
       garment.material.uniforms.print.value = textureFor(image);
-      garment.material.uniforms.sway.value = shoe ? 0 : hem * (pants ? 1.5 : 1);
-      garment.material.uniforms.softness.value = shoe ? 0 : 1;
+      garment.material.uniforms.sway.value = shelf
+        ? 0
+        : hem * (pants ? 1.5 : 1);
+      garment.material.uniforms.softness.value = shelf ? 0 : 1;
       return true;
     },
     end() {

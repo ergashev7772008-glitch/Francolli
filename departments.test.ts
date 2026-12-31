@@ -42,9 +42,18 @@ test('Fitting room and catalog classify garments consistently', () => {
   for (const p of PRODUCTS) {
     assert.equal(
       fittingSlot(p),
-      { tops: 0, trousers: 1, footwear: 2, headwear: -1, extras: -1 }[
-        department(p)
-      ],
+      {
+        tops: 0,
+        trousers: 1,
+        footwear: 2,
+        headwear: 5,
+        extras:
+          p.illustrationType === 'bag'
+            ? 3
+            : p.illustrationType === 'belt'
+              ? 4
+              : 6,
+      }[department(p)],
     );
   }
   const plain = { ...PRODUCTS[0], illustrationType: undefined, nameRu: '' };

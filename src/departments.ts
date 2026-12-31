@@ -66,7 +66,14 @@ export function departmentLabel(p: Product, lang: 'uz' | 'ru') {
 }
 
 export function fittingSlot(p: Product) {
-  return ['tops', 'trousers', 'footwear'].indexOf(department(p));
+  const kind = department(p);
+  if (kind !== 'extras')
+    return { tops: 0, trousers: 1, footwear: 2, headwear: 5 }[kind];
+  const name = p.nameUz + ' ' + p.nameRu;
+  if (p.illustrationType === 'bag' || /sumka|сумк|рюкзак/i.test(name)) return 3;
+  if (p.illustrationType === 'belt' || /kamar|remen|рем(ень|ни)/i.test(name))
+    return 4;
+  return 6;
 }
 
 export function catalogFilter(hash: string): Filter {

@@ -1,3 +1,4 @@
+import { validReferences } from "../src/fitSlots.js";
 import { validProportions } from "../src/Proportions.js";
 import { generateImage, gateway } from "ai";
 import { cloudflareStatus, cloudflarePage } from "../src/cloudflareSetup.js";
@@ -90,19 +91,8 @@ export default async function handler(
     (shape !== undefined &&
       (source !== "mannequin" || !validProportions(shape))) ||
     !jpeg(person) ||
-    !Array.isArray(items) ||
-    !items.length ||
-    items.length > 3 ||
-    new Set(items.map((i) => i?.slot)).size !== items.length ||
-    !items.every(
-      (i) =>
-        i &&
-        [0, 1, 2].includes(i.slot) &&
-        jpeg(i.photo) &&
-        i.photo.length < 730000 &&
-        typeof i.color === "string" &&
-        /^#[\da-f]{6}$/i.test(i.color),
-    )
+    !validReferences(items) ||
+    !items.every((i) => jpeg(i.photo) && i.photo.length < 730000)
   )
     return reply(400, "input");
   const now = Date.now();

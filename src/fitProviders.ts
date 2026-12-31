@@ -1,3 +1,4 @@
+import { slots, type ReferenceImage } from "./fitSlots.js";
 // Server-only adapters. Each service has its own quota. Never retry a safety
 // rejection or an ambiguous failure with another service.
 import { describeShape, type Proportions } from "./Proportions.js";
@@ -15,7 +16,7 @@ export type Outfit = {
   angle?: number;
   shape?: Proportions;
   source: "photo" | "mannequin";
-  items: { slot: number; photo: string; color: string }[];
+  items: ReferenceImage[];
 };
 
 export async function tryProviders(
@@ -49,17 +50,21 @@ export async function tryProviders(
   return last;
 }
 export function description({ items, source, angle, shape }: Outfit, base = 1) {
-  const labels = ["upper garment", "trousers", "footwear"];
   const refs = items
-    .map(
-      (v, i) =>
+    .map((item, i) => {
+      const parts = [item, ...(item.extra || [])];
+      const labels = parts.map(
+        (v) => slots[v.slot].prompt + ", target color " + v.color,
+      );
+      return (
         "Image " +
         (base + i + 1) +
-        ": " +
-        labels[v.slot] +
-        ", target color " +
-        v.color,
-    )
+        (parts.length > 1
+          ? " shows separate products from left to right: "
+          : ": ") +
+        labels.join("; ")
+      );
+    })
     .join(". ");
   if (source === "mannequin") {
     const view =
