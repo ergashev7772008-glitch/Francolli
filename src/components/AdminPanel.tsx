@@ -1,3 +1,4 @@
+import { PaymentSetup } from './PaymentSetup';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -1238,6 +1239,7 @@ export function AdminPanel({
         )}
 
         {/* TAB 4: STORE SETTINGS */}
+        {activeTab === 'settings' && <PaymentSetup token={token} lang={lang} />}
         {activeTab === 'settings' && (
           <form
             onSubmit={handleSaveSettings}

@@ -38,3 +38,16 @@ Use **Project → Settings → Environment Variables** with the Production scope
 3. Vercel AI Gateway uses the project's existing identity and shared credit check. Project access and model eligibility are required. A model-specific limit advances to another eligible model. Exhausted accounts, unavailable services and missing credentials advance to the next configured cloud service. If all are unavailable the customer can retry without reselecting clothes. Content refusals stop the request. `FRANCOLLI_AI_DISABLED=1` disables server processing.
 
 Run `npm run lint`, `node --import tsx --test departments.test.ts fitRouter.test.ts rack.test.ts` and `npm run build`. The serverless cloud endpoint is intended for Vercel. The 3D rack works independently in local development.
+
+### Francolli va HUMO botlari o‘rtasidagi aloqa sinovi
+
+1. Render’da `francolli` xizmatiga uzun noyob `ADMIN_PASSCODE` o‘rnating. Birinchi tashrifda yaratilgan admin kodi botni boshqarish uchun yetarli emas.
+2. Vercel → francolli → Settings → Environment Variables → Production bo‘limiga `INFOPUL_BOT_TOKEN` nomi bilan @BotFather bergan @infopul_bot tokenini saqlang. Firebase Admin uchun .env.example dagi to‘rtta sozlama ham kerak. Sirlarni Git yoki chatga yubormang. Qayta joylang.
+3. https://francolli.vercel.app/#admin → Do‘kon sozlamalari → Botni ulash. Server getMe bilan botni tekshiradi, avvaldan boshqa webhook bo‘lsa to‘xtaydi. Botlararo aloqani yoqadi va maxfiy sarlavha bilan webhook o‘rnatadi.
+4. Shaxsiy havolani 5 daqiqa ichida o‘zingiz oching va Telegram’da Start tugmasini bosing. Havolani ulashmang. Firestore’dagi francolliPayments/owner hujjati faqat server uchun. Firestore rules ushbu yo‘lga mijoz kirishini taqiqlashi shart.
+5. Holatni tekshirish → HUMO bilan aloqani sinash. Tugma @HUMOcardbot ga bir dona /start jo‘natadi. Ikki daqiqada ko‘pi bilan bitta so‘rov. Holatni qayta tekshiring.
+6. Bu aloqa sinovi. Shaxsiy HUMO bildirishnomalariga ruxsat bermaydi. Javob matni saqlanmaydi. Chek, forward yoki xabar buyurtmani tasdiqlamaydi. Avtomatik yetkazishga o‘tish uchun bankdan aynan buyurtmaga tegishli, summasi, valyutasi, qabul qiluvchisi va takrorlanmas tranzaksiya raqami tekshiriladigan rasmiy to‘lov tasdig‘i kerak.
+
+[Telegram Bot-to-Bot Communication](https://core.telegram.org/bots/features#bot-to-bot-communication) · [HUMO](https://humocard.uz/uz/contacts/)
+
+Testlar uchun `node --import tsx --test payments.test.ts` ishga tushiring. Integratsiya testi faqat mahalliy Firestore emulyatorida `FIRESTORE_EMULATOR_HOST=127.0.0.1:8099` bilan ishlaydi va demo-francolli test loyihasini ishlatadi.

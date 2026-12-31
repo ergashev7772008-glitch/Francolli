@@ -1,3 +1,4 @@
+import { quote } from './payments/quote.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -12,7 +13,6 @@ import {
 } from './src/data/catalog.ts';
 import type {
   CategoryCardConfig,
-  OrderItemRecord,
   OrderRecord,
   OrderStatus,
   PaymentMethod,
@@ -464,95 +464,19 @@ async function startServer() {
     const orderNumber =
       sanitizeText(body.orderNumber, 24) ||
       `FRC-${Date.now().toString().slice(-6)}`;
-    const customerName = sanitizeText(body.customerName, 80);
-    const customerPhone = sanitizeText(body.customerPhone, 24);
-    const city = sanitizeText(body.city, 60);
-    const address = sanitizeText(body.address, 180);
-    const note = sanitizeText(body.note, 240);
-    const rawLat =
-      body.deliveryLat === undefined || body.deliveryLat === null
-        ? undefined
-        : Number(body.deliveryLat);
-    const rawLng =
-      body.deliveryLng === undefined || body.deliveryLng === null
-        ? undefined
-        : Number(body.deliveryLng);
-    const deliveryLat =
-      rawLat !== undefined && Number.isFinite(rawLat) && rawLat >= -90 && rawLat <= 90
-        ? Number(rawLat.toFixed(6))
-        : undefined;
-    const deliveryLng =
-      rawLng !== undefined && Number.isFinite(rawLng) && rawLng >= -180 && rawLng <= 180
-        ? Number(rawLng.toFixed(6))
-        : undefined;
-    const paymentMethod = VALID_PAYMENT_METHODS.includes(
-      body.paymentMethod as PaymentMethod
-    )
-      ? (body.paymentMethod as PaymentMethod)
-      : 'cash';
-
-    if (
-      customerName.length < 2 ||
-      customerPhone.replace(/\D/g, '').length < 9 ||
-      address.length < 4
-    ) {
-      res.status(400).json({ error: 'Invalid order details' });
+    const paymentMethod = VALID_PAYMENT_METHODS.includes(body.paymentMethod as PaymentMethod)
+      ? (body.paymentMethod as PaymentMethod) : 'cash';
+    let details;
+    try {
+      details = quote(body, storeState);
+    } catch {
+      res.status(400).json({ error: 'Check order details, availability and prices' });
       return;
     }
-
-    const rawItems = Array.isArray(body.items) ? body.items : [];
-    const items: OrderItemRecord[] = rawItems
-      .slice(0, 50)
-      .map((item) => {
-        const obj = (item || {}) as Record<string, unknown>;
-        return {
-          productId: sanitizeText(obj.productId, 64) || 'item',
-          productName: sanitizeText(obj.productName, 100) || 'Mahsulot',
-          size: sanitizeText(obj.size, 16) || 'M',
-          colorName: sanitizeText(obj.colorName, 40) || 'Standard',
-          colorHex: sanitizeColorHex(String(obj.colorHex || '#141413')),
-          unitPrice: Math.max(0, Math.round(Number(obj.unitPrice) || 0)),
-          quantity: Math.min(50, Math.max(1, Math.round(Number(obj.quantity) || 1))),
-        };
-      });
-
-    if (items.length === 0) {
-      res.status(400).json({ error: 'Order must contain at least one item' });
-      return;
-    }
-
-    const subtotal = items.reduce(
-      (sum, item) => sum + item.unitPrice * item.quantity,
-      0
-    );
-    const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
-    const deliveryFee =
-      subtotal >= storeState.settings.freeDeliveryThreshold
-        ? 0
-        : storeState.settings.standardDeliveryFee;
-    const totalAmount = subtotal + deliveryFee;
-
     const now = new Date().toISOString();
     const record: OrderRecord = {
-      id: `ord_${crypto.randomUUID().slice(0, 8)}`,
-      orderNumber,
-      customerName,
-      customerPhone,
-      city: city || storeState.settings.districtUz,
-      address,
-      ...(deliveryLat !== undefined && deliveryLng !== undefined
-        ? { deliveryLat, deliveryLng }
-        : {}),
-      paymentMethod,
-      ...(note ? { note } : {}),
-      subtotal,
-      deliveryFee,
-      totalAmount,
-      itemCount,
-      status: 'pending',
-      items,
-      createdAt: now,
-      updatedAt: now,
+      ...details, id: `ord_${crypto.randomUUID().slice(0, 8)}`,
+      orderNumber, paymentMethod, status: 'pending', createdAt: now, updatedAt: now,
     };
 
     ordersList = [record, ...ordersList].slice(0, 500);

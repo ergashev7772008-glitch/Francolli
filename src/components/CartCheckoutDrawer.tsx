@@ -12,7 +12,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { db } from '../firebase';
 import { TRANSLATIONS, type Lang } from '../i18n/translations';
 import type { CartItem, PaymentMethod } from '../types';
 import { formatUZS } from '../utils/format';
@@ -193,11 +193,12 @@ export function CartCheckoutDrawer({
         });
       });
 
-      const serverPromise = fetch('/api/orders', {
+      const server = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           orderNumber,
+          totalAmount,
           customerName: cleanName,
           customerPhone: cleanPhone,
           city: cleanCity,
@@ -216,16 +217,24 @@ export function CartCheckoutDrawer({
             quantity: item.quantity,
           })),
         }),
-      }).catch(() => null);
-
-      await Promise.all([batch.commit(), serverPromise]);
+      });
+      if (!server.ok || (await server.json()).ok !== true) {
+        setFormError(lang === 'ru'
+          ? 'Заказ не принят. Проверьте данные, цены и наличие товаров.'
+          : 'Buyurtma qabul qilinmadi. Ma’lumotlar, narxlar va mahsulot mavjudligini tekshiring.');
+        return;
+      }
+      // The server has already accepted the order. A failed backup must not cause a second order.
+      await batch.commit().catch(() => console.warn('Order backup unavailable'));
       setConfirmedOrder({ orderNumber, totalAmount, itemCount });
       setNote('');
       setDeliveryLat(undefined);
       setDeliveryLng(undefined);
       onClearCart();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `orders/${orderRef.id}`);
+    } catch {
+      setFormError(lang === 'ru'
+        ? 'Нет ответа от магазина. Уточните статус заказа у оператора.'
+        : 'Do‘kondan javob kelmadi. Buyurtma holatini operator bilan tekshiring.');
     } finally {
       setSubmitting(false);
     }
@@ -530,6 +539,10 @@ export function CartCheckoutDrawer({
                     <CreditCard className="h-3.5 w-3.5" />
                     <span>{t.cart.paymentMethod}</span>
                   </label>
+                  <p className="mt-1 text-xs leading-5 text-stone-600">
+                    {lang === 'ru' ? 'Сайт не списывает деньги. Оператор уточнит порядок оплаты.'
+                      : 'Sayt pul yechmaydi. Operator to‘lov tartibini siz bilan kelishadi.'}
+                  </p>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     {(
                       Object.keys(t.cart.paymentLabels) as PaymentMethod[]

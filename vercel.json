@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/api/:path((?!try-on$).*)",
+      "source": "/api/:path((?!(?:try-on|payments)$).*)",
       "destination": "https://francolli.onrender.com/api/:path*"
     }
   ],

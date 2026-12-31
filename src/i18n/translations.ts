@@ -101,7 +101,7 @@ export const TRANSLATIONS = {
       totalLabel: 'Jami to‘lov',
       submitSending: 'Buyurtma yuborilmoqda...',
       submitConfirm: 'Buyurtmani tasdiqlash',
-      confirmedBadge: 'Buyurtma tasdiqlandi',
+      confirmedBadge: 'Buyurtma qabul qilindi',
       confirmedText:
         'Buyurtmangiz muvaffaqiyatli qabul qilindi. Operatorimiz tez orada ko‘rsatilgan telefon raqami orqali bog‘lanadi.',
       continueShopping: 'Xaridni davom ettirish',
@@ -252,7 +252,7 @@ export const TRANSLATIONS = {
       totalLabel: 'Итого к оплате',
       submitSending: 'Отправка заказа...',
       submitConfirm: 'Подтвердить заказ',
-      confirmedBadge: 'Заказ подтверждён',
+      confirmedBadge: 'Заказ принят',
       confirmedText:
         'Ваш заказ успешно принят. Наш оператор скоро свяжется с вами по указанному номеру телефона.',
       continueShopping: 'Продолжить покупки',
