@@ -4,12 +4,6 @@ import { fittingMessage, requestFit, fitProblem, jpeg } from "./fitClient";
 import { proportions } from "./Proportions";
 
 const neutral = "/assets/studio-base.jpg";
-const formal = [
-  "taupe_knit_blazer",
-  "brown_wool_trousers",
-  "black_oxford_shoe",
-];
-const formalColors = ["#7c6e63", "#4b403b", "#171719"];
 // A small in-memory cache exclusively for cloud-generated mannequin results.
 const renders = new Map<string, Blob>();
 type Props = {
@@ -44,19 +38,7 @@ function Portrait({
   valid,
   frameKey,
 }: Props & { frameKey: string }) {
-  const initial =
-    valid &&
-    height === 177 &&
-    (weight === undefined || weight === 72) &&
-    !photos.slice(3).some(Boolean) &&
-    formal.every(
-      (name, i) =>
-        photos[i] === "/assets/studio/prod_" + name + ".jpg" &&
-        colors[i].toLowerCase() === formalColors[i],
-    );
-  const [image, setImage] = useState(
-    initial ? "/assets/studio-formal.jpg" : "",
-  );
+  const [image, setImage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, report] = useState("");
   const ref = useRef<AbortController | null>(null);
@@ -67,22 +49,7 @@ function Portrait({
   const zoom = t("Kattalashtirish", "Увеличить");
   const hasItems = photos.some(Boolean);
 
-  useEffect(() => {
-    const cached = renders.get(frameKey);
-    if (cached) setImage(URL.createObjectURL(cached));
-    // Portrait is keyed to the outfit, so a change clears both the pending
-    // timer and the previous request. Never retry an error automatically.
-    const timer =
-      !cached && !initial && valid && photos.filter(Boolean).length >= 3
-        ? window.setTimeout(() => {
-            if (!attempted.current) void run();
-          }, 950)
-        : undefined;
-    return () => {
-      clearTimeout(timer);
-      ref.current?.abort();
-    };
-  }, [frameKey]);
+  useEffect(() => () => ref.current?.abort(), []);
   useEffect(
     () => () => {
       if (image.startsWith("blob:")) URL.revokeObjectURL(image);
@@ -90,7 +57,6 @@ function Portrait({
     [image],
   );
 
-  const attempted = useRef(false);
   function cancel() {
     ref.current?.abort();
     ref.current = null;
@@ -99,7 +65,11 @@ function Portrait({
   }
   async function run() {
     if (ref.current || !valid || !hasItems || image) return;
-    attempted.current = true;
+    const cached = renders.get(frameKey);
+    if (cached) {
+      setImage(URL.createObjectURL(cached));
+      return;
+    }
     const controller = (ref.current = new AbortController());
     report("");
     setBusy(true);

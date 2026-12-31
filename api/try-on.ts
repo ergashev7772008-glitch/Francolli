@@ -7,7 +7,7 @@ import {
   cloudflare,
   openRouter,
   description,
-  tryProviders,
+  fitOutfit,
   type Outfit,
   type Outcome,
 } from "../src/fitProviders.js";
@@ -105,35 +105,42 @@ export default async function handler(
   active++;
   try {
     const outfit = { person, items, source, aspect, angle, shape };
-    const providers = [];
-    if (status.configured && account && token)
-      providers.push(cloudflare(outfit, account, token));
-    if (key) providers.push(openRouter(outfit, key));
-    // Gateway models share one balance. A failed credit check must never allow
-    // generation, even if there's still time left in this request.
-    providers.push(async (signal: AbortSignal): Promise<Outcome> => {
-      const result = await route(
-        () => gateway.getCredits(),
-        async (id) => {
-          const { image } = await generateImage({
-            model: gateway.image(id),
-            prompt: {
-              text: description(outfit),
-              images: [person, ...items.map((i) => i.photo)],
-            },
-            n: 1,
-            maxRetries: 0,
-            abortSignal: signal,
-          });
-          return image;
-        },
-        signal,
-      );
-      return signal.aborted && result.state !== "safety"
-        ? { state: "service" }
-        : result;
-    });
-    const response = await tryProviders(providers, AbortSignal.timeout(105000));
+    const providersFor = (step: Outfit) => {
+      const providers = [];
+      if (status.configured && account && token)
+        providers.push(cloudflare(step, account, token));
+      if (key) providers.push(openRouter(step, key));
+      // Gateway models share one balance. A failed credit check must never allow
+      // generation, even if there's still time left in this request.
+      providers.push(async (signal: AbortSignal): Promise<Outcome> => {
+        const result = await route(
+          () => gateway.getCredits(),
+          async (id) => {
+            const { image } = await generateImage({
+              model: gateway.image(id),
+              prompt: {
+                text: description(step),
+                images: [step.person, ...step.items.map((i) => i.photo)],
+              },
+              n: 1,
+              maxRetries: 0,
+              abortSignal: signal,
+            });
+            return image;
+          },
+          signal,
+        );
+        return signal.aborted && result.state !== "safety"
+          ? { state: "service" }
+          : result;
+      });
+      return providers;
+    };
+    const response = await fitOutfit(
+      outfit,
+      providersFor,
+      AbortSignal.timeout(105000),
+    );
     if (!response.output)
       return reply(
         response.state === "busy"

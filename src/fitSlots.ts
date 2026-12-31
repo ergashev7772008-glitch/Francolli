@@ -28,10 +28,11 @@ export const slots = [
 ];
 
 export type Reference = { slot: number; color: string };
-export type ReferenceImage = Reference & { photo: string; extra?: Reference[] };
+export type ReferenceImage = Reference & { photo: string };
 
 export function validReferences(items: ReferenceImage[]) {
-  if (!Array.isArray(items) || !items.length || items.length > 3) return false;
+  if (!Array.isArray(items) || !items.length || items.length > slots.length)
+    return false;
   const seen = new Set<number>();
   function check(v: Reference) {
     if (
@@ -46,27 +47,17 @@ export function validReferences(items: ReferenceImage[]) {
     seen.add(v.slot);
     return true;
   }
-  return items.every(
-    (item) =>
-      check(item) &&
-      (item.extra === undefined ||
-        (Array.isArray(item.extra) &&
-          item.extra.length <= 2 &&
-          item.extra.every(check))),
-  );
+  return items.every((item) => check(item) && !("extra" in item));
 }
 
-// Leave standalone shots intact while the provider's three reference inputs suffice.
-export function referenceGroups(refs: (Reference & { url: string })[]) {
-  const groups: (typeof refs)[] = [];
-  for (const ref of refs) {
-    if (groups.length < 3) groups.push([ref]);
-    else {
-      const smallest = groups.reduceRight((a, b) =>
-        b.length < a.length ? b : a,
-      );
-      smallest.push(ref);
-    }
-  }
+// The provider allows a portrait plus at most three product images per edit.
+// Keep clothing together, then add the accessories to the dressed portrait.
+export function referenceGroups(items: ReferenceImage[]) {
+  if (items.length <= 3) return [items];
+  const clothing = items.filter((item) => item.slot < 3);
+  const accessories = items.filter((item) => item.slot >= 3);
+  const groups = clothing.length ? [clothing] : [];
+  for (let i = 0; i < accessories.length; i += 3)
+    groups.push(accessories.slice(i, i + 3));
   return groups;
 }

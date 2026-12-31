@@ -1,13 +1,7 @@
 import { useEffect, useRef } from "react";
-import {
-  CircleHelp,
-  X,
-  MoveHorizontal,
-  Ruler,
-  ShoppingBag,
-} from "lucide-react";
+import { CircleHelp, X, MoveHorizontal, Ruler, Sparkles } from "lucide-react";
 
-const preference = "francolli.skipFittingGuide.v1";
+const preference = "francolli.skipFittingGuide.v2";
 export default function RoomGuide({ ru }: { ru: boolean }) {
   const skip = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -43,11 +37,11 @@ export default function RoomGuide({ ru }: { ru: boolean }) {
       ),
     ],
     [
-      ShoppingBag,
+      Sparkles,
       t("Kiyib ko‘ring", "Примерьте образ"),
       t(
-        "Natijani kattalashtirib ko‘ring. Rang va o‘lchamni tanlab, savatga qo‘shing.",
-        "Увеличьте фото для просмотра. Выберите цвет, размер и добавьте вещи в корзину.",
+        "O‘zingizga kerakli buyumlarni tanlab bo‘lgach, «AI bilan moslash» tugmasini bosing. Bitta buyumni ham kiyib ko‘rishingiz mumkin.",
+        "Выберите одну вещь или весь комплект, затем нажмите «Примерить с ИИ».",
       ),
     ],
   ] as const;

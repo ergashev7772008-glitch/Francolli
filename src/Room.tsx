@@ -31,7 +31,6 @@ export default function Room({
 }) {
   const ru = lang === "ru",
     labels = slots.map((s) => s[lang]);
-  const [autoPhoto, allowPhoto] = useState(false);
   const list = products.filter(
     (p) =>
       p.inStock !== false && p.colors.length && p.sizes.length && slot(p) >= 0,
@@ -135,8 +134,6 @@ export default function Room({
           urls={urls}
           person={person}
           setPerson={setPerson}
-          autoPhoto={autoPhoto}
-          allowPhoto={allowPhoto}
         />
       ) : (
         <MannequinAI

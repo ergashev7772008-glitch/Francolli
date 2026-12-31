@@ -6,7 +6,7 @@ import { PRODUCTS } from "./src/data/catalog.js";
 import { fittingSlot } from "./src/departments.js";
 import { advance, suspension, focusScale } from "./src/rackMotion.js";
 import { proportions, validProportions } from "./src/Proportions.js";
-import { description } from "./src/fitProviders.js";
+import { description, fitOutfit, type Outfit } from "./src/fitProviders.js";
 
 test("A stationary hanger sleeps, a moving hook leads its hem", () => {
   const slow = suspension(false);
@@ -96,44 +96,108 @@ test("Rack emphasis follows the viewport independently of selection", () => {
   assert.equal(focusScale(-65, 130, 0), focusScale(65, 130, 0));
   assert.ok(focusScale(65, 130, 0) > side && focusScale(65, 130, 0) < center);
 });
-test("All available pieces fit within three ordered catalog references", () => {
-  const refs = slots.map((_, slot) => ({
-    url: "image" + slot,
-    slot,
-    color: "#212121",
-  }));
-  for (let n = 1; n <= refs.length; n++) {
-    const groups = referenceGroups(refs.slice(0, n));
-    assert.equal(groups.length, Math.min(n, 3));
-    const items = groups.map(([first, ...extra]) => ({
-      ...first,
-      photo: first.url,
-      extra,
-    }));
+
+const catalog = slots.map((_, slot) => ({
+  photo: "image-" + slot,
+  slot,
+  color: "#342115",
+}));
+test("Every non-empty outfit keeps each selected product in its own image", () => {
+  for (let mask = 1; mask < 2 ** catalog.length; mask++) {
+    const items = catalog.filter((_, i) => mask & (1 << i));
     assert.equal(validReferences(items), true);
-    assert.deepEqual(
-      groups
-        .flat()
-        .map((x) => x.slot)
-        .sort(),
-      refs.slice(0, n).map((x) => x.slot),
-    );
-    for (const source of ["mannequin", "photo"] as const) {
-      const prompt = description({ items, source, person: "guide" });
-      for (let i = 0; i < n; i++) assert.ok(prompt.includes(slots[i].prompt));
-      if (n > 3) assert.match(prompt, /left to right/);
-    }
+    const groups = referenceGroups(items);
+    assert.deepEqual(groups.flat(), items);
+    assert.ok(groups.every((group) => group.length > 0 && group.length <= 3));
+    if (items.length <= 3) assert.equal(groups.length, 1);
+    if (mask < 64 && items.length > 3) assert.equal(groups.length, 2);
   }
 });
-test("Reference validation covers accessory metadata as well as standalone items", () => {
-  const ref = { slot: 4, color: "#343434", photo: "image" };
-  assert.equal(validReferences([ref]), true);
-  for (const invalid of [
-    { ...ref, slot: 20 },
-    { ...ref, color: "wrong" },
-    ref,
+test("Reject invalid, empty or duplicate product data", () => {
+  assert.equal(validReferences([]), false);
+  for (const row of [
+    { ...catalog[0], slot: -1 },
+    { ...catalog[0], slot: slots.length },
+    { ...catalog[2], color: "not a color" },
+    catalog[1],
   ]) {
-    assert.equal(validReferences([ref, { ...invalid }]), false);
-    assert.equal(validReferences([{ ...ref, extra: [invalid] }]), false);
+    assert.equal(validReferences([catalog[1], row]), false);
+  }
+});
+for (const source of ["mannequin", "photo"] as const) {
+  test(
+    source +
+      " uses the dressed portrait for all accessories and returns the final image",
+    async () => {
+      const steps: Outfit[] = [];
+      const result = await fitOutfit(
+        {
+          person: "original",
+          source,
+          items: catalog.slice(0, 6),
+          shape:
+            source === "mannequin" ? { stature: 112, breadth: 118 } : undefined,
+        },
+        (step) => {
+          steps.push(step);
+          return [
+            async () => ({
+              state: "done",
+              output: {
+                mediaType: "image/png",
+                uint8Array: Buffer.from(
+                  steps.length === 1 ? "dressed" : "finished",
+                ),
+              },
+            }),
+          ];
+        },
+        new AbortController().signal,
+      );
+      assert.equal(steps.length, 2);
+      assert.deepEqual(steps[0].items, catalog.slice(0, 3));
+      assert.deepEqual(steps[1].items, catalog.slice(3, 6));
+      assert.equal(
+        steps[1].person,
+        "data:image/png;base64," + Buffer.from("dressed").toString("base64"),
+      );
+      assert.equal(steps[1].shape, undefined);
+      for (const step of steps) {
+        const prompt = description(step, 0);
+        step.items.forEach(({ slot }, i) =>
+          assert.ok(
+            prompt.includes("Image " + (i + 1) + ": " + slots[slot].prompt),
+          ),
+        );
+      }
+      assert.match(description(steps[1]), /Preserve the exact clothing/);
+      assert.equal(
+        Buffer.from(result.output!.uint8Array).toString(),
+        "finished",
+      );
+    },
+  );
+}
+test("An incomplete outfit is never returned as a successful try-on", async () => {
+  for (const failAt of [1, 2]) {
+    let calls = 0;
+    const result = await fitOutfit(
+      { person: "original", source: "photo", items: catalog.slice(0, 4) },
+      () => [
+        async () =>
+          ++calls === failAt
+            ? { state: "safety" }
+            : {
+                state: "done",
+                output: {
+                  mediaType: "image/jpeg",
+                  uint8Array: Buffer.from("partial"),
+                },
+              },
+      ],
+      new AbortController().signal,
+    );
+    assert.deepEqual(result, { state: "safety" });
+    assert.equal(calls, failAt);
   }
 });

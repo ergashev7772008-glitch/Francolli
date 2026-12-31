@@ -517,11 +517,9 @@
     --art: clamp(110px, 18.4dvh, 180px);
   }
   .fit:not(.personal)[open] {
-    grid-template-rows: auto clamp(
-        136px,
-        min(32dvh, calc(80dvh - 370px)),
-        438px
-      ) minmax(95px, 1fr) auto;
+    grid-template-rows:
+      auto clamp(136px, min(32dvh, calc(80dvh - 370px)), 438px)
+      minmax(95px, 1fr) auto;
   }
 }
 @media (max-width: 355px) {
@@ -637,19 +635,11 @@
   cursor: pointer;
   font-size: 12px;
 }
-.roomGuide input,
-.autoPhoto input {
+.roomGuide input {
   accent-color: #613820;
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-}
-.autoPhoto {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  font-size: 12px;
-  line-height: 1.3;
 }
 @media (max-width: 400px) {
   .roomGuide h3 {
