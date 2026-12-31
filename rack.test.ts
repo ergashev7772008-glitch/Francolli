@@ -107,7 +107,10 @@ test("Every non-empty outfit keeps each selected product in its own image", () =
     const items = catalog.filter((_, i) => mask & (1 << i));
     assert.equal(validReferences(items), true);
     const groups = referenceGroups(items);
-    assert.deepEqual(groups.flat(), items);
+    assert.deepEqual(
+      groups.flat().sort((a, b) => a.slot - b.slot),
+      items,
+    );
     assert.ok(groups.every((group) => group.length > 0 && group.length <= 3));
     if (items.length <= 3) assert.equal(groups.length, 1);
     if (mask < 64 && items.length > 3) assert.equal(groups.length, 2);
@@ -155,8 +158,14 @@ for (const source of ["mannequin", "photo"] as const) {
         new AbortController().signal,
       );
       assert.equal(steps.length, 2);
-      assert.deepEqual(steps[0].items, catalog.slice(0, 3));
-      assert.deepEqual(steps[1].items, catalog.slice(3, 6));
+      assert.deepEqual(
+        steps[0].items.map((i) => i.slot),
+        [0, 1, 4],
+      );
+      assert.deepEqual(
+        steps[1].items.map((i) => i.slot),
+        [2, 3, 5],
+      );
       assert.equal(
         steps[1].person,
         "data:image/png;base64," + Buffer.from("dressed").toString("base64"),
@@ -170,7 +179,9 @@ for (const source of ["mannequin", "photo"] as const) {
           ),
         );
       }
-      assert.match(description(steps[1]), /Preserve the exact clothing/);
+      assert.match(description(steps[0]), /full waistband/);
+      assert.match(description(steps[1]), /ONE bag only/);
+      assert.match(description(steps[1]), /visible buckle unchanged/);
       assert.equal(
         Buffer.from(result.output!.uint8Array).toString(),
         "finished",

@@ -45,6 +45,28 @@ export function compress(
   throw Error("file");
 }
 
+// These five studio shots show an open gift box. Isolate the belt and
+// buckle for the model, leaving the catalog, rack and customer photo intact.
+async function referencePhoto(url: string, slot: number, limit: number) {
+  if (
+    slot !== 4 ||
+    !/^\/assets\/studio\/prod_(?:belt_black_(?:gold|plaque|silver_ring)|belt_brown_croc|giftbox_belt)\.jpg$/.test(
+      url,
+    )
+  )
+    return jpeg(url, 880, limit);
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  if (img.naturalWidth !== 900 || img.naturalHeight !== 750)
+    return compress(img, 880, limit);
+  const canvas = document.createElement("canvas");
+  canvas.width = 360;
+  canvas.height = 240;
+  canvas.getContext("2d")!.drawImage(img, 270, 348, 360, 240, 0, 0, 360, 240);
+  return compress(canvas, 880, limit);
+}
+
 export async function requestFit(
   person: string,
   urls: (string | undefined)[],
@@ -70,7 +92,7 @@ export async function requestFit(
     refs.map(async ({ slot, color, url }) => ({
       slot,
       color,
-      photo: await jpeg(url, 880, limit),
+      photo: await referencePhoto(url, slot, limit),
     })),
   ).catch(() => {
     throw Error("reference");

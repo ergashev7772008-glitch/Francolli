@@ -7,13 +7,13 @@ export const slots = [
     uz: "Sumkalar",
     ru: "Сумки",
     prompt:
-      "bag, carry by the handle in one hand or wear the strap across the shoulder",
+      "ONE bag only on the subject's right side (viewer left). Hold both handles together in the right hand, or wear a sling bag across the shoulder. The other hand is empty",
   },
   {
     uz: "Kamarlar",
     ru: "Ремни",
     prompt:
-      "belt worn through trouser loops with the buckle centered, omit the gift box",
+      "leather belt fastened around the waistband of the trousers, its buckle centered and clearly visible",
   },
   {
     uz: "Bosh kiyim",
@@ -51,13 +51,16 @@ export function validReferences(items: ReferenceImage[]) {
 }
 
 // The provider allows a portrait plus at most three product images per edit.
-// Keep clothing together, then add the accessories to the dressed portrait.
+// Put the belt and trousers in the same pass so an outer layer can be
+// worn open. Shoes can be edited later without covering the waistband.
 export function referenceGroups(items: ReferenceImage[]) {
   if (items.length <= 3) return [items];
-  const clothing = items.filter((item) => item.slot < 3);
-  const accessories = items.filter((item) => item.slot >= 3);
-  const groups = clothing.length ? [clothing] : [];
-  for (let i = 0; i < accessories.length; i += 3)
-    groups.push(accessories.slice(i, i + 3));
+  const firstSlots = items.some((item) => item.slot === 4)
+    ? [0, 1, 4]
+    : [0, 1, 2];
+  const first = items.filter((item) => firstSlots.includes(item.slot));
+  const rest = items.filter((item) => !firstSlots.includes(item.slot));
+  const groups = first.length ? [first] : [];
+  for (let i = 0; i < rest.length; i += 3) groups.push(rest.slice(i, i + 3));
   return groups;
 }
