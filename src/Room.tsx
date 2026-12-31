@@ -47,6 +47,11 @@ export default function Room({
   const [weight, setWeight] = useState("");
   const validHeight = +height >= 80 && +height <= 250;
   const validWeight = +weight >= 15 && +weight <= 350;
+  // Keep the last complete value while the customer types a multi-digit
+  // measurement. Clearing the field restores the default.
+  const [previewHeight, showHeight] = useState(177);
+  const [previewWeight, showWeight] = useState<number>();
+
   const [picks, set] = useState<Record<number, Pick>>(() => {
     const initial: Record<number, Pick> = {};
     if (initialProduct && initialPick) {
@@ -140,8 +145,8 @@ export default function Room({
           ru={ru}
           photos={urls}
           colors={colors}
-          height={validHeight ? +height : 177}
-          weight={validWeight ? +weight : undefined}
+          height={previewHeight}
+          weight={previewWeight}
           valid={(!height || validHeight) && (!weight || validWeight)}
         />
       )}
@@ -173,7 +178,11 @@ export default function Room({
                   step="any"
                   placeholder="177"
                   value={height}
-                  onChange={(e) => setHeight(e.target.value)}
+                  onChange={(e) => {
+                    setHeight(e.target.value);
+                    if (!e.target.value || e.target.validity.valid)
+                      showHeight(e.target.valueAsNumber || 177);
+                  }}
                 />{" "}
                 {ru ? "см" : "sm"}
               </label>
@@ -187,7 +196,11 @@ export default function Room({
                   step="any"
                   placeholder="—"
                   value={weight}
-                  onChange={(e) => setWeight(e.target.value)}
+                  onChange={(e) => {
+                    setWeight(e.target.value);
+                    if (!e.target.value || e.target.validity.valid)
+                      showWeight(e.target.valueAsNumber || undefined);
+                  }}
                 />{" "}
                 {ru ? "кг" : "kg"}
               </label>

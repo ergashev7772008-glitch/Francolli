@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { PRODUCTS } from "./src/data/catalog.js";
 import { fittingSlot } from "./src/departments.js";
 import { advance, suspension, focusScale } from "./src/rackMotion.js";
+import { mannequinProfile } from "./src/mannequinPreview.js";
 import { proportions, validProportions } from "./src/Proportions.js";
 import { description, fitOutfit, type Outfit } from "./src/fitProviders.js";
 
@@ -211,4 +212,34 @@ test("An incomplete outfit is never returned as a successful try-on", async () =
     assert.deepEqual(result, { state: "safety" });
     assert.equal(calls, failAt);
   }
+});
+
+test("Increasing height raises the crown with both feet still in frame", () => {
+  let previous = 1200;
+  for (let cm = 80; cm <= 250; cm++) {
+    const p = mannequinProfile(cm, 72);
+    assert.ok(p.headY < previous && p.headY > 25);
+    assert.ok(p.headY < p.chinY && p.chinY < p.ankleY && p.ankleY < 1154);
+    previous = p.headY;
+  }
+});
+test("Weight changes body width while retaining height and keeping the head proportionate", () => {
+  for (const cm of [80, 159, 177, 195, 250]) {
+    const slim = mannequinProfile(cm, 55);
+    const broad = mannequinProfile(cm, 110);
+    assert.equal(slim.headY, broad.headY);
+    assert.equal(slim.ankleY, broad.ankleY);
+    assert.ok(
+      broad.waist > slim.waist &&
+        broad.thigh > slim.thigh &&
+        broad.shoulders > slim.shoulders,
+    );
+    assert.ok(broad.waist / slim.waist > broad.head / slim.head);
+    for (const kg of [15, 350, undefined]) {
+      const p = mannequinProfile(cm, kg);
+      assert.ok(Object.values(p).every(Number.isFinite));
+      assert.ok(p.waist > 0 && p.waist < 2);
+    }
+  }
+  assert.deepEqual(mannequinProfile(177), mannequinProfile(177, 72));
 });

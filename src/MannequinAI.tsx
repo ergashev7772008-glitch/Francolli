@@ -1,9 +1,12 @@
 import { useEffect, useState, useRef } from "react";
 import { Expand, X, Download, Sparkles, RotateCcw } from "lucide-react";
-import { fittingMessage, requestFit, fitProblem, jpeg } from "./fitClient";
-import { proportions } from "./Proportions";
+import { fittingMessage, requestFit, fitProblem } from "./fitClient";
+import {
+  studioPortrait,
+  mannequinProfile,
+  studioBase as neutral,
+} from "./mannequinPreview";
 
-const neutral = "/assets/studio-base.jpg";
 // A small in-memory cache exclusively for cloud-generated mannequin results.
 const renders = new Map<string, Blob>();
 type Props = {
@@ -48,7 +51,19 @@ function Portrait({
   const alt = t("Manekenning AI tasviri", "Фото манекена с ИИ");
   const zoom = t("Kattalashtirish", "Увеличить");
   const hasItems = photos.some(Boolean);
-
+  const [preview, setPreview] = useState("");
+  const profile = mannequinProfile(height, weight);
+  useEffect(() => {
+    const controller = new AbortController();
+    studioPortrait(mannequinProfile(height, weight), controller.signal)
+      .then((url) => {
+        if (!controller.signal.aborted) setPreview(url);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) report(fitProblem("service", ru));
+      });
+    return () => controller.abort();
+  }, [height, weight, ru]);
   useEffect(() => () => ref.current?.abort(), []);
   useEffect(
     () => () => {
@@ -74,14 +89,17 @@ function Portrait({
     report("");
     setBusy(true);
     try {
-      const base = await jpeg(neutral, 1200, 1800000);
+      // Send the exact preview. Applying the proportions twice would
+      // exaggerate the customer's chosen build.
+      const base =
+        preview || (await studioPortrait(profile, controller.signal));
+      if (!preview) setPreview(base);
       const { blob } = await requestFit(
         base,
         photos,
         colors,
         "mannequin",
         controller.signal,
-        proportions(height, weight),
       );
       const url = URL.createObjectURL(blob);
       const result = new Image();
@@ -113,19 +131,48 @@ function Portrait({
         className="studioResult"
         style={{ backgroundImage: "url(" + (image || neutral) + ")" }}
       >
-        <img
-          key={image || neutral}
-          className="studioPortrait"
-          src={image || neutral}
-          alt={image ? alt : t("Asosiy maneken", "Базовый манекен")}
-          onError={() => {
-            if (image) {
+        {image ? (
+          <img
+            className="studioPortrait"
+            src={image}
+            alt={alt}
+            onError={() => {
               renders.delete(frameKey);
               setImage("");
-            }
-            report(fitProblem("service", ru));
-          }}
-        />
+              report(fitProblem("service", ru));
+            }}
+          />
+        ) : (
+          <>
+            {preview && (
+              <img
+                src={preview}
+                className="studioPortrait bodyPreview"
+                alt={t(
+                  "Maneken, taxminiy ko‘rinish",
+                  "Манекен, примерные пропорции",
+                )}
+              />
+            )}
+            {preview && valid && (height !== 177 || weight !== undefined) && (
+              <div className="bodyMeasureFrame" aria-hidden="true">
+                <div
+                  className="bodyMeasure"
+                  style={{ top: profile.headY / 12 + "%" }}
+                >
+                  <span>
+                    {height} {ru ? "см" : "sm"}
+                    {weight !== undefined && (
+                      <small>
+                        {weight} {ru ? "кг" : "kg"}
+                      </small>
+                    )}
+                  </span>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
       {image ? (
         <>
@@ -196,7 +243,11 @@ function Portrait({
               </button>
             </div>
           ) : !hasItems ? null : (
-            <button className="renderFit" disabled={!valid} onClick={run}>
+            <button
+              className="renderFit"
+              disabled={!valid || !preview}
+              onClick={run}
+            >
               <Sparkles size={17} />
               {t("AI bilan moslash", "Примерить с ИИ")}
             </button>

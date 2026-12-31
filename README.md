@@ -21,7 +21,7 @@ View your app in AI Studio: https://ai.studio/apps/48d66810-c971-4e2d-9fb0-33561
 
 ## Francolli virtual fitting room
 
-Open `/#try-on` or choose **Kiyinish xonasi** from the menu. Slide the rack, drag with a mouse or use the arrow keys to browse. Select one piece per category. The mannequin faces forward. Optional height and weight fields guide the AI through relative body proportions. The result is a visual approximation and does not predict sizing.
+Open `/#try-on` or choose **Kiyinish xonasi** from the menu. Slide the rack, drag with a mouse or use the arrow keys to browse. Select one piece per category. The mannequin faces forward. Changing height or weight updates a local studio preview. A ruler shows the selected height, while body width varies with the chosen measurements. The **AI bilan moslash** button sends that same preview image to the cloud without the ruler or numeric measurements. The result is a visual approximation and does not predict sizing.
 
 The optional guide shows a formal outfit as an example. The rack starts with only the customer’s actual picks. Select one or more pieces, then press **AI bilan moslash**. Only this action submits a new outfit. The mannequin uses a neutral studio portrait, relative body proportions and catalog photos. The page reuses up to eight cloud-generated mannequin portraits by clothing, color and measurements. Browsing costs no AI requests. A failed request leaves the selection intact for retry.
 

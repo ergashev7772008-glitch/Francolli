@@ -657,3 +657,41 @@
     min-height: 118px;
   }
 }
+
+.studioResult {
+  container-type: size;
+}
+.studio .bodyPreview {
+  animation: none;
+}
+.bodyMeasureFrame {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: min(100%, 150cqw);
+  pointer-events: none;
+}
+.bodyMeasure {
+  position: absolute;
+  right: 6%;
+  bottom: 3.84%;
+  width: 10px;
+  border-block: 1px solid #67482e;
+  background: linear-gradient(#67482e99, #67482e99) center / 1px 100% no-repeat;
+  pointer-events: none;
+}
+.bodyMeasure span {
+  position: absolute;
+  right: 12px;
+  top: -4px;
+  white-space: nowrap;
+  font: 600 13px/1.35 system-ui;
+  color: #3f2c20;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bodyMeasure small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
