@@ -224,7 +224,11 @@ export function AdminPanel({
         };
         if (!Array.isArray(data.store?.products) || !Array.isArray(data.orders)) throw new Error();
         onStoreUpdate(data.store);
-        setOrders(data.orders);
+        const online = await fetch('/api/payments', {
+          method: 'POST', headers: {Authorization: 'Bearer ' + activeToken, 'Content-Type': 'application/json'},
+          body: JSON.stringify({action: 'orders'}),
+        }).then(async r => r.ok ? (await r.json()).orders : []).catch(() => []);
+        setOrders([...online, ...data.orders]);
         if (manual) notify(lang === 'ru' ? 'Данные обновлены.' : 'Ma’lumotlar yangilandi.');
       } catch {
         notify(lang === 'ru' ? 'Не удалось обновить данные. Попробуйте ещё раз.' : 'Yangilab bo‘lmadi. Qayta urinib ko‘ring.');
@@ -455,13 +459,14 @@ export function AdminPanel({
     status: OrderStatus
   ) => {
     if (!token) return;
-    const res = await fetch(`/api/admin/orders/${orderId}`, {
-      method: 'PATCH',
+    const humo = orderId.startsWith('humo_');
+    const res = await fetch(humo ? '/api/payments' : `/api/admin/orders/${orderId}`, {
+      method: humo ? 'POST' : 'PATCH',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(humo ? {action: 'ship', orderNumber: orderId.slice(5), status} : { status }),
     });
     const data = (await res.json()) as { order?: OrderRecord };
     if (res.ok && data.order) {
@@ -611,7 +616,7 @@ export function AdminPanel({
   });
 
   const totalRevenue = orders
-    .filter((o) => o.status !== 'cancelled')
+    .filter((o) => !o.receiptState && o.status !== 'cancelled')
     .reduce((sum, o) => sum + o.totalAmount, 0);
   const pendingCount = orders.filter((o) => o.status === 'pending').length;
 
@@ -827,7 +832,8 @@ export function AdminPanel({
                         </p>
                         <p className="mt-0.5 text-xs text-stone-500">
                           {order.city}, {order.address} ·{' '}
-                          <span className="uppercase">{order.paymentMethod}</span>
+                          <span className="uppercase">{order.receiptState ? (lang === 'ru' ? 'HUMO · Не подтверждено' : 'HUMO · Tasdiqlanmagan') :
+                            order.id.startsWith('humo_') ? (lang === 'ru' ? 'HUMO · Оплачено' : 'HUMO · To‘langan') : order.paymentMethod}</span>
                         </p>
                         {order.deliveryLat != null && order.deliveryLng != null && (
                           <p className="mt-1">
@@ -854,7 +860,11 @@ export function AdminPanel({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        <select
+                        {order.receiptState ? <span className="text-sm text-amber-900">
+                          {order.receiptState === 'review' ? (lang === 'ru' ? 'Требуется проверка' : 'Tekshirish kerak')
+                            : order.receiptState === 'checking' ? (lang === 'ru' ? 'Ожидается HUMO' : 'HUMO kirimi kutilmoqda')
+                            : (lang === 'ru' ? 'Ожидается чек' : 'Chek kutilmoqda')}
+                        </span> : <select
                           value={order.status}
                           onChange={(e) =>
                             void handleUpdateOrderStatus(
@@ -865,16 +875,20 @@ export function AdminPanel({
                           aria-label="Order status"
                           className="h-9 border border-stone-300 bg-white px-2.5 text-xs font-medium text-stone-900"
                         >
-                          {(Object.keys(orderStatusLabels) as OrderStatus[]).map(
+                          {(Object.keys(orderStatusLabels) as OrderStatus[]).filter(st =>
+                            !order.id.startsWith('humo_') || st === order.status ||
+                            (order.status === 'confirmed' && st === 'shipping') ||
+                            (order.status === 'shipping' && st === 'delivered')
+                          ).map(
                             (st) => (
                               <option key={st} value={st}>
                                 {orderStatusLabels[st]}
                               </option>
                             )
                           )}
-                        </select>
+                        </select>}
 
-                        {order.status === 'pending' && (
+                        {!order.receiptState && order.status === 'pending' && (
                           <button
                             type="button"
                             onClick={() =>

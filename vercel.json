@@ -9,6 +9,10 @@
   "functions": {
     "api/try-on.ts": {
       "maxDuration": 120
+    },
+    "api/payments.ts": {
+      "maxDuration": 60,
+      "includeFiles": "node_modules/{tesseract.js/src/**,tesseract.js-core/**,@tesseract.js-data/{eng,rus}/4.0.0_best_int/**,wasm-feature-detect/**,bmp-js/**,idb-keyval/**,is-url/**,opencollective-postinstall/**,regenerator-runtime/**,zlibjs/**}"
     }
   }
 }

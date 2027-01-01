@@ -131,6 +131,7 @@ export interface OrderRecord {
   deliveryLat?: number;
   deliveryLng?: number;
   paymentMethod: PaymentMethod;
+  receiptState?: 'awaiting' | 'checking' | 'review';
   note?: string;
   subtotal: number;
   deliveryFee: number;

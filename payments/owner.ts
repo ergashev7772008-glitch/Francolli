@@ -12,9 +12,9 @@ export async function connect(db: Firestore, token: string) {
   ]);
   if (account.username?.toLowerCase() !== bot) return { error: 'wrong_bot' };
   if (hook.url && hook.url !== hookUrl) return { error: 'existing_hook' };
-  await telegram(token, 'setMySettings', { can_communicate_with_bots: true });
+  await telegram(token, 'setMySettings', { can_communicate_with_bots: true, can_connect_to_business: true });
   await telegram(token, 'setWebhook', {
-    url: hookUrl, secret_token: hookSecret(token), allowed_updates: ['message'],
+    url: hookUrl, secret_token: hookSecret(token), allowed_updates: ['message', 'business_connection', 'business_message'],
   });
   if (current.get('owner')) {
     await ref.update({ connected: digest(token) });
@@ -47,7 +47,7 @@ export async function pair(db: Firestore, token: string, message: any) {
     return true;
   });
   await telegram(token, 'sendMessage', {
-    chat_id: id, text: linked ? 'Francolli do‘koni ulandi. Admin panelga qayting va «HUMO bilan aloqani sinash»ni bosing. To‘lovlar hali faol emas.'
+    chat_id: id, text: linked ? 'Francolli do‘koni ulandi. Telegram sozlamalaridan faqat @HUMOcardbot chatiga ruxsat bering.'
       : 'Havola eskirgan yoki allaqachon ishlatilgan.',
   });
   return true;

@@ -39,15 +39,27 @@ Use **Project → Settings → Environment Variables** with the Production scope
 
 Run `npm run lint`, `node --import tsx --test departments.test.ts fitRouter.test.ts rack.test.ts` and `npm run build`. The serverless cloud endpoint is intended for Vercel. The 3D rack works independently in local development.
 
-### Francolli va HUMO botlari o‘rtasidagi aloqa sinovi
+### HUMO cheki va @infopul_bot
 
-1. Render’da `francolli` xizmatiga uzun noyob `ADMIN_PASSCODE` o‘rnating. Birinchi tashrifda yaratilgan admin kodi botni boshqarish uchun yetarli emas.
-2. Vercel → francolli → Settings → Environment Variables → Production bo‘limiga `INFOPUL_BOT_TOKEN` nomi bilan @BotFather bergan @infopul_bot tokenini saqlang. Firebase Admin uchun .env.example dagi to‘rtta sozlama ham kerak. Sirlarni Git yoki chatga yubormang. Qayta joylang.
-3. https://francolli.vercel.app/#admin → Do‘kon sozlamalari → Botni ulash. Server getMe bilan botni tekshiradi, avvaldan boshqa webhook bo‘lsa to‘xtaydi. Botlararo aloqani yoqadi va maxfiy sarlavha bilan webhook o‘rnatadi.
-4. Shaxsiy havolani 5 daqiqa ichida o‘zingiz oching va Telegram’da Start tugmasini bosing. Havolani ulashmang. Firestore’dagi francolliPayments/owner hujjati faqat server uchun. Firestore rules ushbu yo‘lga mijoz kirishini taqiqlashi shart.
-5. Holatni tekshirish → HUMO bilan aloqani sinash. Tugma @HUMOcardbot ga bir dona /start jo‘natadi. Ikki daqiqada ko‘pi bilan bitta so‘rov. Holatni qayta tekshiring.
-6. Bu aloqa sinovi. Shaxsiy HUMO bildirishnomalariga ruxsat bermaydi. Javob matni saqlanmaydi. Chek, forward yoki xabar buyurtmani tasdiqlamaydi. Avtomatik yetkazishga o‘tish uchun bankdan aynan buyurtmaga tegishli, summasi, valyutasi, qabul qiluvchisi va takrorlanmas tranzaksiya raqami tekshiriladigan rasmiy to‘lov tasdig‘i kerak.
+1. Render → francolli → Environment bo‘limida uzun noyob `ADMIN_PASSCODE` o‘rnating. Saytda birinchi tashrifchi yaratgan parol to‘lov sozlamalarini boshqara olmaydi.
+2. Vercel → francolli → Settings → Environment Variables → Production bo‘limida `INFOPUL_BOT_TOKEN` ga BotFather bergan tokenni saqlang. Firebase Admin uchun .env.example dagi to‘rtta o‘zgaruvchini tekshiring. Firestore qoidalari `francolliPayments`, `francolliTransfers`, `francolliBotSessions`, `francolliUsedEvidence` kolleksiyalarini mijozlarga yopishi shart. Repozitoriydagi firestore.rules buni standart cheklov bilan ta’minlaydi. Sirlarni chatga yoki Git’ga yubormang. Redeploy qiling.
+3. https://francolli.vercel.app/#admin → Do‘kon sozlamalari → Botni ulash. Eski ulanish bo‘lsa ham qayta bosing. Server @infopul_bot nomini tekshiradi va Secretary Mode hamda business_connection va business_message uchun webhook o‘rnatadi. Begona webhook almashtirilmaydi. Bir martalik shaxsiy havolani 5 daqiqa ichida ochib, HUMO xabarlari keladigan hisobda Start bosing.
+4. Telegram’da Secretary Mode yoki Telegram Business → Chatbots orqali @infopul_bot ga faqat @HUMOcardbot shaxsiy chatini tanlang. Boshqa chatlarga, xabar yozishga, o‘chirishga, profil yoki balansni boshqarishga ruxsat kerak emas. Agar HUMO chatini tanlab bo‘lmasa, barcha chatlarga ruxsat bermang. HUMO chatida yangi javob olgach, saytdan Holatni tekshirish ni bosing. Botlararo /start sinovi shaxsiy kartaga ruxsat bermaydi.
+5. Faqat o‘z hisobingizdagi haqiqiy kirim formati mosligini tekshirgach Vercel’da `HUMO_LAST4` ga pul keladigan kartaning oxirgi 4 raqamini kiriting va qayta joylang. Yangi chek buyurtmalarini o‘chirish uchun shu o‘zgaruvchini olib tashlab qayta joylang.
+6. Xaridor savatdan HUMO usulini tanlaydi. Rekvizitlarni operator beradi. Har bir o‘tkazma izohiga sayt bergan FRC- bilan boshlanuvchi kod yoziladi. Bot havolasi birinchi ochgan shaxsiy hisobga bog‘lanadi. Chekni Telegram rasmi qilib yuborish kerak. Muddati 24 soat. Bir buyurtmaga 5 ta rasm, bir hisobga soatiga 12 ta tekshiruv.
+7. Tesseract serverda rasmni o‘qiydi. Telegramdagi rasm Telegram saqlash qoidalariga bo‘ysunadi. Sayt surat, karta to‘liq raqami va HUMO xabar matnini saqlamaydi. Firestore’da buyurtma, bog‘langan Telegram ID va takrorlanishni aniqlash uchun RRN va rasm identifikatorining xeshlari saqlanadi. Havola muddati tugashi buyurtma bazadan o‘chirilganini bildirmaydi.
 
-[Telegram Bot-to-Bot Communication](https://core.telegram.org/bots/features#bot-to-bot-communication) · [HUMO](https://humocard.uz/uz/contacts/)
+Sinov formati quyidagicha. Bu HUMO xabarining tasdiqlangan namunasi emas. Kirimning birinchi satrida aniq summa, keyingi satrlarda karta oxiri, RRN va izoh zarur.
 
-Testlar uchun `node --import tsx --test payments.test.ts` ishga tushiring. Integratsiya testi faqat mahalliy Firestore emulyatorida `FIRESTORE_EMULATOR_HOST=127.0.0.1:8099` bilan ishlaydi va demo-francolli test loyihasini ishlatadi.
+```
+Kirim: +275 000.00 UZS
+Karta: ****1234
+RRN: 123456789012
+Izoh: FRC-ABCDEF123456
+```
+
+Chekda summa, qabul qiluvchining karta oxiri va 12 xonali RRN bo‘lishi kerak. Saytdagi summa va HUMO kirimi mos bo‘lsa, buyurtma bir marta tasdiqlanadi. Admin → Buyurtmalar → Yangilash orqali ko‘ring. Kuryerga avtomatik so‘rov yuborilmaydi. Format mos bo‘lmasa, takroriy to‘lov so‘ramang. Operator bankdagi harakatni tekshirishi kerak. Bu bankning rasmiy merchant API tasdig‘i o‘rnini bosmaydi.
+
+[Telegram Secretary Mode](https://core.telegram.org/bots/features#business-bots) · [HUMO](https://humocard.uz/uz/contacts/)
+
+Testlar uchun `node --import tsx --test payments.test.ts` ishga tushiring. Integratsiya testlari mahalliy Firestore emulyatorida `FIRESTORE_EMULATOR_HOST=127.0.0.1:8099` bilan ishlaydi va demo-francolli test loyihasini ishlatadi.

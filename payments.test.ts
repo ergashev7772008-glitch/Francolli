@@ -102,3 +102,97 @@ test('emulated store owner, one-time binding, direct HUMO test, replay and priva
   assert.equal(sent.length,n);
   assert.ok((await db.collection('orders').get()).empty);
 });
+
+import { parseEvidence } from './payments/evidence.ts';
+import { createTransfer, recordEvidence, transfer, ready, ship, track, paidOrders, waitingOrders } from './payments/transfers.ts';
+import { bankMessage, connection, customerMessage } from './payments/secretary.ts';
+import { randomInt } from 'node:crypto';
+const number = 'FRC-ABCDEF123456';
+const incoming = (order: string, rrn = '123456789012') =>
+  'Kirim: +275 000.00 UZS\nKarta: ****1234\nRRN: '+rrn+'\nIzoh: '+order;
+test('credit needs explicit UZS income, recipient suffix, RRN and a specific reference', () => {
+  const ok = incoming(number);
+  assert.deepEqual(parseEvidence(ok, 'credit'), {amount:275000,last4:'1234',rrn:'123456789012',reference:number});
+  for (const m of ['Izoh: \n'+ok,ok.replace('Kirim','Chiqim'), ok.replace('Kirim','Balance'), ok.replace('+','-'),
+    ok.replace(number,''),ok.replace('RRN','Id'),ok.replace('UZS','USD'),ok+'\nOTP',ok+'\nKirim: +1 UZS',
+    ok.replace('.00','.01'),ok.replace('Karta','Sender'),ok+'\nBekor qilindi'])
+    assert.equal(parseEvidence(m,'credit'),null);
+});
+test('receipt can never be parsed as income', () => {
+  const text = 'Сумма: 275000 СУМ\nКарта получателя: ****1234\nRRN 123456789012';
+  assert.equal(parseEvidence(text,'credit'),null);
+  assert.equal(parseEvidence(text,'receipt')?.amount,275000);
+});
+
+test('Business owner scope, customer binding, both arrival orders, single payment and delivery', {
+  skip: process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8099',
+}, async t => {
+  const {initializeApp,deleteApp} = await import('firebase-admin/app');
+  const {getFirestore} = await import('firebase-admin/firestore');
+  const app = initializeApp({projectId:'demo-francolli'}, 'transfer');
+  const db = getFirestore(app);
+  const original = globalThis.fetch;
+  t.after(async () => {globalThis.fetch = original; await deleteApp(app);});
+  globalThis.fetch = async () => Response.json({ok:true,result:true});
+  const token = 'mock2';
+  const {digest} = await import('./payments/owner.ts');
+  const doc = ownerDoc(db);
+  await doc.set({owner:123,connected:digest(token)});
+  const event = {id:'secretary', user:{id:123},user_chat_id:123,is_enabled:true,date:20};
+  await connection(db,token,{...event,user:{id:321},user_chat_id:321});
+  assert.ok(!(await doc.get()).get('business'));
+  await connection(db,token,event);
+  const now = Math.floor(Date.now()/1000);
+  const credit = {...reply,business_connection_id:event.id,date:now};
+  await bankMessage(db,token,{...credit,business_connection_id:'other'});
+  await bankMessage(db,token,{...credit,forward_origin:{}});
+  assert.equal(ready((await doc.get()).data(),token,'1234'),false);
+  await bankMessage(db,token,credit);
+  assert.ok(ready((await doc.get()).data(),token,'1234'));
+  assert.ok(!ready((await doc.get()).data(),token,''));
+  const buyer = {chat:{type:'private',id:987},from:{id:987},date:now,message_id:5};
+  let previous = '';
+  for (const order of ['bank-first','receipt-first','reused','mismatch']) {
+    const ticket = await createTransfer(db,quote(request,store),'1234');
+    const id = ticket.orderNumber;
+    assert.ok((await waitingOrders(db)).some(d => d.orderNumber === id && d.receiptState === 'awaiting'));
+    const time = Math.floor(Date.now()/1000);
+    const rrn = order === 'reused' ? previous : String(randomInt(100000000000,999999999999));
+    previous = rrn;
+    const msg = {...credit,text:incoming(id,rrn),date:time};
+    const start = {...buyer,text:'/start '+ticket.url.split('=')[1]};
+    await customerMessage(db,token,start);
+    await customerMessage(db,token,{...start,chat:{...buyer.chat,id:333},from:{id:333}});
+    assert.equal((await transfer(db,id).get()).get('customer'),987);
+    assert.equal(await track(db,id,'0'.repeat(40)),null);
+    assert.equal(await ship(db,id,'shipping'),null);
+    if (order === 'bank-first') await bankMessage(db,token,msg);
+    const image = {...buyer,date:time,message_id:6,photo:[{
+      width:600,height:900,file_size:1000,file_id:'mock',file_unique_id:id,
+    }]};
+    await customerMessage(db,token,image,async()=>({rrn,amount:order==='mismatch'?1:275000,last4:'1234'}));
+    if (order !== 'bank-first') {
+      assert.notEqual((await track(db,id,ticket.key))?.state,'paid');
+      await bankMessage(db,token,{...msg,forward_origin:{}});
+      await bankMessage(db,token,{...msg,business_connection_id:'untrusted'});
+      assert.notEqual((await track(db,id,ticket.key))?.state,'paid');
+      await Promise.all([bankMessage(db,token,msg),bankMessage(db,token,msg)]);
+    }
+    const result = await track(db,id,ticket.key);
+    if (order==='reused'||order==='mismatch') {
+      assert.equal(result?.state,'review');
+      assert.equal(await ship(db,id,'shipping'),null);
+      continue;
+    }
+    assert.equal(result?.state,'paid');
+    assert.ok(!(await waitingOrders(db)).some(d=>d.orderNumber===id));
+    assert.equal((await paidOrders(db)).filter(o=>o.orderNumber===id).length,1);
+    assert.equal(await ship(db,id,'delivered'),null);
+    assert.equal((await ship(db,id,'shipping'))?.status,'shipping');
+    assert.equal((await ship(db,id,'delivered'))?.status,'delivered');
+    assert.equal((await recordEvidence(db,id,'receipt',null,{time,customer:987})), 'ignored');
+    assert.equal((await transfer(db,id).get()).get('order.status'),'delivered');
+  }
+  await connection(db,token,{...event,is_enabled:false,date:21});
+  assert.ok(!ready((await doc.get()).data(),token,'1234'));
+});

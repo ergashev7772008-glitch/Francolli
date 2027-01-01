@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -115,7 +115,15 @@ export default function App() {
     product: Product;
     color: ProductColor;
   } | null>(null);
-  const [cartOpen, setCartOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(() => {
+    try {return !!sessionStorage.getItem('francolli-transfer') && location.hash !== '#admin';}
+    catch {return false;}
+  });
+  const removePaid = useCallback((lines: {key:string; quantity:number}[]) => {
+    setCart(cart => cart.map(item => ({
+      ...item, quantity: item.quantity - (lines.find(line => line.key === item.key)?.quantity || 0),
+    })).filter(item => item.quantity > 0));
+  }, []);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
@@ -1044,7 +1052,7 @@ export default function App() {
         onOpenFullPage={() => navigateTo('favorites')}
       />
 
-      <CartCheckoutDrawer
+      <CartCheckoutDrawer phone={storeSettings.phone} onPaid={removePaid}
         isOpen={cartOpen}
         lang={lang}
         storeLat={storeSettings.lat}

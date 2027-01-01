@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import {ReceiptPanel, requestPayment, restoreTicket, storageKey, type Ticket} from './ReceiptPanel';
+import { useCallback, useEffect, useState } from 'react';
 import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
   CheckCircle2,
@@ -22,6 +23,8 @@ import { DeliveryMapPicker } from './DeliveryMapPicker';
 interface CartCheckoutDrawerProps {
   isOpen: boolean;
   lang: Lang;
+  phone: string;
+  onPaid: (items: Ticket['items']) => void;
   storeLat: number;
   storeLon: number;
   freeDeliveryThreshold: number;
@@ -61,7 +64,7 @@ const CITIES = {
 export function CartCheckoutDrawer({
   isOpen,
   lang,
-  storeLat,
+  storeLat, phone, onPaid,
   storeLon,
   freeDeliveryThreshold,
   standardDeliveryFee,
@@ -81,6 +84,25 @@ export function CartCheckoutDrawer({
   const [deliveryLat, setDeliveryLat] = useState<number | undefined>(undefined);
   const [deliveryLng, setDeliveryLng] = useState<number | undefined>(undefined);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [ticket, setTicket] = useState(restoreTicket);
+  const [showTicket, setShowTicket] = useState(true);
+  const [receiptAvailable, setReceiptAvailable] = useState(false);
+  const [useReceipt, setUseReceipt] = useState(false);
+  const [settledTicket, setSettledTicket] = useState('');
+  const finish = useCallback(() => {
+    if (!ticket || settledTicket === ticket.orderNumber) return;
+    setSettledTicket(ticket.orderNumber);
+    try {sessionStorage.removeItem(storageKey);} catch { /* private mode */ }
+    onPaid(ticket.items);
+  }, [ticket, onPaid, settledTicket]);
+  useEffect(() => {
+    if (!isOpen || ticket) return;
+    let active = true;
+    requestPayment({action:'available'}).then(data => {
+      if (active) setReceiptAvailable(data.available === true);
+    }).catch(() => { if (active) setReceiptAvailable(false); });
+    return () => {active = false;};
+  }, [isOpen, ticket]);
   const [note, setNote] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
@@ -148,6 +170,19 @@ export function CartCheckoutDrawer({
     const orderRef = doc(collection(db, 'orders'));
 
     try {
+      if (useReceipt) {
+        if (ticket || !receiptAvailable) throw new Error('unavailable');
+        const data = await requestPayment({
+          action:'create', customerName: cleanName, customerPhone: cleanPhone, city: cleanCity,
+          address: cleanAddress, note: cleanNote, deliveryLat, deliveryLng, totalAmount,
+          items: items.map(({productId, size, colorName, quantity}) => ({productId, size, colorName, quantity})),
+        });
+        const next = {...data, items: items.map(({key,quantity}) => ({key,quantity}))};
+        try { sessionStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* private mode */ }
+        setShowTicket(true);
+        setTicket(next);
+        return;
+      }
       const batch = writeBatch(db);
       const orderPayload: Record<string, unknown> = {
         orderNumber,
@@ -278,7 +313,15 @@ export function CartCheckoutDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          {confirmedOrder ? (
+          {ticket && !showTicket && <button type="button" className="mb-4 w-full border border-orange-700 p-3 text-sm text-orange-900" onClick={() => setShowTicket(true)}>
+            {lang === 'ru' ? 'Проверить оплату' : 'To‘lovni tekshirish'} · {ticket.orderNumber}
+          </button>}
+          {ticket && showTicket ? <ReceiptPanel ticket={ticket} lang={lang} phone={phone} paid={finish} close={(completed) => {
+            if (!completed) {setShowTicket(false); setUseReceipt(false); return;}
+            try { sessionStorage.removeItem(storageKey); } catch { /* private mode */ }
+            setTicket(null);
+            setUseReceipt(false);
+          }} /> : confirmedOrder ? (
             <div className="border border-emerald-200 bg-emerald-50/60 p-6">
               <div className="flex items-start gap-3">
                 <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" />
@@ -550,9 +593,9 @@ export function CartCheckoutDrawer({
                       <button
                         key={method}
                         type="button"
-                        onClick={() => setPaymentMethod(method)}
+                        onClick={() => { setUseReceipt(false); setPaymentMethod(method); }}
                         className={`border px-3 py-2 text-left text-xs font-medium transition-colors ${
-                          paymentMethod === method
+                          !useReceipt && paymentMethod === method
                             ? 'border-stone-950 bg-stone-950 text-white'
                             : 'border-stone-200 bg-white text-stone-700 hover:border-stone-400'
                         }`}
@@ -560,6 +603,12 @@ export function CartCheckoutDrawer({
                         {t.cart.paymentLabels[method]}
                       </button>
                     ))}
+                    {!ticket && receiptAvailable && <button type="button" aria-pressed={useReceipt}
+                      onClick={() => setUseReceipt(true)}
+                      className={'col-span-2 border p-3 text-left text-sm font-semibold ' +
+                        (useReceipt ? 'bg-stone-950 text-white' : 'border-stone-300')}>
+                      {lang === 'ru' ? 'HUMO · Отправить чек в Telegram' : 'HUMO · Telegram orqali chek yuborish'}
+                    </button>}
                   </div>
                 </div>
 
@@ -590,7 +639,7 @@ export function CartCheckoutDrawer({
           )}
         </div>
 
-        {!confirmedOrder && items.length > 0 && (
+        {(!ticket || !showTicket) && !confirmedOrder && items.length > 0 && (
           <div className="border-t border-stone-200 bg-[#FAF9F7] px-6 py-4">
             <div className="space-y-1.5 text-sm">
               <div className="flex justify-between text-stone-600">
@@ -623,7 +672,7 @@ export function CartCheckoutDrawer({
               disabled={submitting}
               className="mt-4 flex h-12 w-full items-center justify-center bg-[#D9480F] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#B83B0A] disabled:opacity-60"
             >
-              {submitting ? t.cart.submitSending : t.cart.submitConfirm}
+              {submitting ? t.cart.submitSending : useReceipt ? (lang === 'ru' ? 'Перейти к оплате' : 'To‘lovga o‘tish') : t.cart.submitConfirm}
             </button>
           </div>
         )}

@@ -23,6 +23,7 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
   const [pending, setPending] = useState(false);
   const [state, setState] = useState('');
   const [link, setLink] = useState('');
+  const [access, setAccess] = useState('');
   const [linked, setLinked] = useState(false);
 
   async function run(action: 'connect' | 'status' | 'probe') {
@@ -33,6 +34,16 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
         body: JSON.stringify({ action }), signal: AbortSignal.timeout(30000),
       });
       const data = await response.json();
+      if (action === 'status' && !data.error && data.state !== 'setup' && data.state !== 'pair') {
+        setAccess(data.creditFormat === 'unrecognized' && data.seen
+          ? (ru ? 'Формат поступления не распознан. Проверьте RRN, сумму, карту и номер заказа.'
+            : 'Kirim shakli tanilmadi. RRN, summa, karta oxiri va buyurtma kodini tekshiring.')
+          : data.available
+          ? (ru ? 'Сообщение HUMO получено. Приём чеков включён.' : 'HUMO xabari olindi. Chek qabul qilish yoqildi.')
+          : data.seen ? (ru ? 'Настройте HUMO_LAST4 в Vercel.' : 'Vercel’da HUMO_LAST4 ni sozlang.')
+          : data.business ? (ru ? 'Аккаунт подключён. Ожидается новое сообщение HUMO.' : 'Hisob ulandi. HUMO’dan yangi xabar kutilmoqda.')
+          : (ru ? 'Подключите @infopul_bot в Telegram только к чату HUMO.' : 'Telegram sozlamalarida @infopul_bot ga faqat HUMO chatini ulang.'));
+      } else setAccess('');
       if (data.error) return setState(data.error);
       if (!response.ok) throw new Error();
       const pairing = data.url && /^https:\/\/t\.me\/infopul_bot\?start=pair_[a-f0-9]{48}$/.test(data.url);
@@ -51,7 +62,7 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
     <section className="mt-6 max-w-3xl border border-stone-200 bg-white p-5 sm:p-6">
       <h2 className="font-display text-xl text-stone-950">@infopul_bot · HUMO</h2>
       <p className="mt-2 text-sm text-stone-700">
-        {ru ? 'Проверка связи между ботами. Приём платежей отключён.' : 'Botlar o‘rtasidagi aloqani tekshiring. To‘lov qabul qilish o‘chiq.'}
+        {ru ? 'Для чеков нужен доступ только к чату @HUMOcardbot.' : 'Chekni tekshirish uchun faqat @HUMOcardbot chatiga ruxsat bering.'}
       </p>
       <div className="mt-4 flex flex-wrap gap-2 text-sm">
         <button type="button" disabled={pending} className="min-h-11 bg-stone-950 px-4 text-white disabled:opacity-50" onClick={() => run('connect')}>
@@ -62,7 +73,7 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
         </button>
       </div>
       <p role="status" className="mt-3 text-sm leading-6 text-stone-800">
-        {pending ? (ru ? 'Проверяем…' : 'Tekshirilmoqda…') : state && (messages[state] || messages.service)[ru ? 1 : 0]}
+        {pending ? (ru ? 'Проверяем…' : 'Tekshirilmoqda…') : access || (state && (messages[state] || messages.service)[ru ? 1 : 0])}
       </p>
       {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-orange-800">
         {ru ? 'Открыть Telegram' : 'Telegramni ochish'} <ExternalLink size={16}/>

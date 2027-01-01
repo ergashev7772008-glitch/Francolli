@@ -4,12 +4,12 @@ import { telegram } from './telegram.js';
 
 const peer = 'HUMOcardbot';
 const windowMs = 120_000;
-export function isHumo(message: any) {
+export function isHumo(message: any, business = false) {
   const from = message?.from;
   return from?.is_bot === true && from.username?.toLowerCase() === peer.toLowerCase() &&
     Number.isSafeInteger(from.id) && from.id > 0 && from.id === message.chat?.id &&
     message.chat.type === 'private' && !message.forward_origin && !message.via_bot &&
-    !message.business_connection_id && !message.sender_chat;
+    Boolean(message.business_connection_id) === business && !message.sender_chat;
 }
 
 export async function status(db: Firestore, token: string) {
@@ -65,7 +65,7 @@ export async function receive(db: Firestore, token: string, message: any) {
   if (message.text === '/start') {
     await telegram(token, 'sendMessage', {
       chat_id: message.chat.id,
-      text: 'Francolli. Hozir bot orqali to‘lov qabul qilinmaydi. Karta, kod yoki chek yubormang.',
+      text: 'Francolli. Chek yuborish uchun saytdagi buyurtma havolasidan kiring. PIN va SMS kodini yubormang.',
     });
   }
 }
