@@ -192,6 +192,11 @@ function verifyAdminToken(authHeader?: string): boolean {
   }
 }
 
+// Compare the complete submitted value. The JSON parser already limits the request size.
+function adminPasscode(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 function verifyPasscode(candidate: string): boolean {
   const envCode = getEnvPasscode();
   if (envCode.length > 0) {
@@ -567,6 +572,10 @@ async function startServer() {
   });
 
   // Admin Auth Status & Login
+  app.use('/api/admin', (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
   app.get('/api/admin/status', (req, res) => {
     res.json({
       mode: getAuthMode(),
@@ -579,10 +588,7 @@ async function startServer() {
       res.status(409).json({ error: 'Admin passcode is already configured.' });
       return;
     }
-    const passcode = sanitizeText(
-      (req.body as Record<string, unknown>)?.passcode,
-      64
-    );
+    const passcode = adminPasscode(req.body?.passcode);
     if (passcode.length < 4) {
       res.status(400).json({ error: 'Kod kamida 4 ta belgidan iborat bo‘lsin.' });
       return;
@@ -604,7 +610,9 @@ async function startServer() {
     const now = Date.now();
     const record = loginFailures.get(ip);
     if (record && record.resetAt > now && record.count >= 12) {
-      res.status(429).json({
+      const retryAfter = Math.ceil((record.resetAt - now) / 1000);
+      res.set('Retry-After', String(retryAfter)).status(429).json({
+        retryAfter,
         error: 'Juda ko‘p noto‘g‘ri urinish. Bir necha daqiqadan so‘ng urining.',
       });
       return;
@@ -615,10 +623,7 @@ async function startServer() {
       return;
     }
 
-    const passcode = sanitizeText(
-      (req.body as Record<string, unknown>)?.passcode,
-      64
-    );
+    const passcode = adminPasscode(req.body?.passcode);
     if (!passcode || !verifyPasscode(passcode)) {
       const nextCount = record && record.resetAt > now ? record.count + 1 : 1;
       loginFailures.set(ip, { count: nextCount, resetAt: now + 10 * 60 * 1000 });

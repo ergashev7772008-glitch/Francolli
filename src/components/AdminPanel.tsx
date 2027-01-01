@@ -139,7 +139,7 @@ export function AdminPanel({
   const [authMode, setAuthMode] = useState<'loading' | 'claim' | 'login'>(
     'loading'
   );
-  const [passcodeInput, setPasscodeInput] = useState('');
+  const [envLogin, setEnvLogin] = useState(false);
   const [showPasscode, setShowPasscode] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
@@ -198,6 +198,7 @@ export function AdminPanel({
       if (data.authenticated && activeToken) {
         return;
       }
+      setEnvLogin(data.mode === 'env');
       setAuthMode(data.mode === 'claim' ? 'claim' : 'login');
     } catch {
       setAuthMode('login');
@@ -249,9 +250,11 @@ export function AdminPanel({
     }
   }, [token, loadDashboard]);
 
-  const handleAuthSubmit = async (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setAuthError(null);
+    // Read the visible field at submit time, including password-manager autofill.
+    const passcode = new FormData(e.currentTarget).get('passcode');
     setAuthSubmitting(true);
     try {
       const endpoint =
@@ -259,12 +262,25 @@ export function AdminPanel({
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: passcodeInput }),
+        body: JSON.stringify({ passcode }),
       });
       const data = (await res.json()) as {
         token?: string;
         error?: string;
+        retryAfter?: number;
       };
+      if (res.status === 429) {
+        const minutes = Math.ceil((data.retryAfter || 600) / 60);
+        setAuthError(lang === 'ru' ? `Слишком много попыток. Повторите через ${minutes} мин.`
+          : `Urinishlar ko‘payib ketdi. ${minutes} daqiqadan keyin qayta urinib ko‘ring.`);
+        return;
+      }
+      if (res.status === 401 && envLogin) {
+        setAuthError(lang === 'ru'
+          ? 'Пароль не совпал. Скопируйте значение ADMIN_PASSCODE из Render. Проверьте, не подставил ли браузер прежний пароль.'
+          : 'Parol mos kelmadi. Render’dagi ADMIN_PASSCODE qiymatini kiriting. Brauzer eski parolni avtomatik qo‘ymaganini tekshiring.');
+        return;
+      }
       if (!res.ok || !data.token) {
         setAuthError(
           data.error ||
@@ -273,7 +289,7 @@ export function AdminPanel({
         return;
       }
       setToken(data.token);
-      setPasscodeInput('');
+      setShowPasscode(false);
     } catch {
       setAuthError(
         lang === 'ru'
@@ -539,18 +555,21 @@ export function AdminPanel({
 
           <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
             <div>
-              <label className="block text-xs font-medium text-stone-700">
+              <label htmlFor="admin-passcode" className="block text-xs font-medium text-stone-700">
                 {lang === 'ru' ? 'Код доступа' : 'Admin kodi'}
               </label>
               <div className="relative mt-1.5">
                 <input
                   type={showPasscode ? 'text' : 'password'}
                   required
-                  minLength={4}
-                  maxLength={64}
+                  id="admin-passcode"
+                  name="passcode"
+                  minLength={authMode === 'claim' ? 4 : undefined}
+                  autoComplete={authMode === 'claim' ? 'new-password' : 'current-password'}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   autoFocus
-                  value={passcodeInput}
-                  onChange={(e) => setPasscodeInput(e.target.value)}
                   placeholder="••••••••"
                   className="h-11 w-full border border-stone-300 px-3 pr-11 font-mono text-sm text-stone-950 outline-none focus:border-stone-950"
                 />
@@ -599,6 +618,19 @@ export function AdminPanel({
                   ? 'Войти'
                   : 'Kirish'}
             </button>
+            {envLogin && <details className="text-xs leading-5 text-stone-600">
+              <summary className="cursor-pointer font-medium text-stone-800">
+                {lang === 'ru' ? 'Как сменить пароль?' : 'Parolni qanday yangilayman?'}
+              </summary>
+              <p className="mt-2">
+                {lang === 'ru'
+                  ? 'В Render откройте francolli → Environment. Измените только Value для ADMIN_PASSCODE. Нажмите Save and Deploy. После статуса Live войдите с новым паролем.'
+                  : 'Render’da francolli → Environment bo‘limini oching. ADMIN_PASSCODE qatorida faqat Value maydoniga yangi parol yozing. Save and Deploy tugmasini bosing. Live holati chiqqach, yangi parol bilan kiring.'}
+              </p>
+              <a href="https://dashboard.render.com/" target="_blank" rel="noreferrer" className="mt-2 inline-block underline">
+                {lang === 'ru' ? 'Открыть Render' : 'Render’ni ochish'}
+              </a>
+            </details>}
           </form>
         </div>
       </section>
