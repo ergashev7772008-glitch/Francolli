@@ -15,7 +15,21 @@ const messages: Record<string, [string, string]> = {
   unanswered: ['HUMO javobi kelmadi. HUMO bilan bog‘lanib, botlararo aloqani aniqlashtiring.', 'Нет ответа от HUMO. Уточните у HUMO поддержку связи между ботами.'],
   received: ['HUMO botidan javob keldi. Karta kirimlarini aniqlash imkoniyati hali tasdiqlanmagan.', 'Бот HUMO ответил. Доступ к уведомлениям о зачислениях пока не подтверждён.'],
   telegram: ['Telegram so‘rovni qabul qilmadi. Token va ikkala botning aloqa ruxsatini tekshiring.', 'Telegram отклонил запрос. Проверьте токен и разрешения обоих ботов.'],
-  service: ['Ulanib bo‘lmadi. Vercel’dagi Firebase sozlamalari va Render xizmatini tekshiring.', 'Проверьте настройки Firebase в Vercel и доступность Render.'],
+  render: ['Render javob bermadi. Bir daqiqadan so‘ng qayta urinib ko‘ring.', 'Render не отвечает. Повторите через минуту.'],
+  firebase_email: ['Vercel’da FIREBASE_CLIENT_EMAIL ga xizmat hisobining client_email qiymatini kiriting.', 'Укажите client_email сервисного аккаунта в FIREBASE_CLIENT_EMAIL в Vercel.'],
+  firebase_project: ['Vercel’da FIREBASE_PROJECT_ID ni tekshiring.', 'Проверьте FIREBASE_PROJECT_ID в Vercel.'],
+  firebase_key: ['Vercel’da FIREBASE_PRIVATE_KEY ni tekshiring. JSON faylidagi private_key qiymatini to‘liq kiriting.', 'Проверьте FIREBASE_PRIVATE_KEY в Vercel. Скопируйте значение private_key из JSON целиком.'],
+  firebase_account: ['Google xizmat hisobi kalitini qabul qilmadi. FIREBASE_CLIENT_EMAIL va FIREBASE_PRIVATE_KEY bitta faol kalit faylidan olinganini tekshiring.', 'Google отклонил ключ. Проверьте, что FIREBASE_CLIENT_EMAIL и FIREBASE_PRIVATE_KEY взяты из одного действующего файла.'],
+  firebase_api: ['Google Cloud’da Cloud Firestore API ni yoqing.', 'Включите Cloud Firestore API в Google Cloud.'],
+  firebase_access: ['Firebase xizmat hisobiga shu bazada Cloud Datastore User rolini bering. FIREBASE_PROJECT_ID ni tekshiring.', 'Проверьте FIREBASE_PROJECT_ID и роль Cloud Datastore User для сервисного аккаунта в этой базе.'],
+  firebase_database: ['Firestore bazasi topilmadi. Vercel’dagi FIRESTORE_DATABASE_ID ni Firebase’dagi baza ID bilan solishtiring.', 'База не найдена. Сверьте FIRESTORE_DATABASE_ID в Vercel с ID базы в Firestore.'],
+  firebase_quota: ['Firestore limiti tugagan. Firebase’da sarfni tekshiring.', 'Лимит Firestore исчерпан. Проверьте использование в Firebase.'],
+  firebase_network: ['Firestore javob bermadi. Birozdan so‘ng qayta urinib ko‘ring.', 'Firestore не отвечает. Попробуйте позже.'],
+  firebase_sdk: ['Serverda Firestore moduli yuklanmadi.', 'Сервер не загрузил модуль Firestore.'],
+  telegram_token: ['Telegram tokenni qabul qilmadi. Vercel’da INFOPUL_BOT_TOKEN ni tekshiring.', 'Telegram отклонил токен. Проверьте INFOPUL_BOT_TOKEN в Vercel.'],
+  telegram_settings: ['Telegram bot ruxsatlarini saqlamadi. BotFather’da biznes va botlararo aloqa sozlamalarini tekshiring.', 'Telegram отклонил настройки. Проверьте в BotFather бизнес-режим и связь с ботами.'],
+  telegram_hook: ['Telegram saytga xabar yuborish manzilini qabul qilmadi.', 'Telegram отклонил адрес вебхука сайта.'],
+  service: ['Xizmatga ulanib bo‘lmadi. Birozdan so‘ng qayta urinib ko‘ring.', 'Не удалось подключиться. Повторите позже.'],
 };
 
 export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
@@ -28,6 +42,8 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
 
   async function run(action: 'connect' | 'status' | 'probe') {
     setPending(true);
+    setAccess('');
+    if (action === 'connect') setLink('');
     try {
       const response = await fetch('/api/payments', {
         method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
@@ -44,7 +60,10 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
           : data.business ? (ru ? 'Аккаунт подключён. Ожидается новое сообщение HUMO.' : 'Hisob ulandi. HUMO’dan yangi xabar kutilmoqda.')
           : (ru ? 'Подключите @infopul_bot в Telegram только к чату HUMO.' : 'Telegram sozlamalarida @infopul_bot ga faqat HUMO chatini ulang.'));
       } else setAccess('');
-      if (data.error) return setState(data.error);
+      if (data.error) {
+        setLinked(false);
+        return setState(data.error);
+      }
       if (!response.ok) throw new Error();
       const pairing = data.url && /^https:\/\/t\.me\/infopul_bot\?start=pair_[a-f0-9]{48}$/.test(data.url);
       const next = pairing ? 'pair' : data.linked ? 'linked' : data.state;

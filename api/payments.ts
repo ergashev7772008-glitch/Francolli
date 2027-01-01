@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { site, trusted } from '../payments/telegram.js';
+import { getAdminDb, storageError } from '../src/firebase-admin.js';
+import { site, trusted, TelegramError } from '../payments/telegram.js';
 import { customerMessage, bankMessage, connection } from '../payments/secretary.js';
 import { ready, createTransfer, track, paidOrders, waitingOrders, ship } from '../payments/transfers.js';
 import { quote, CheckoutError } from '../payments/quote.js';
@@ -21,11 +22,12 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
     return reply(403, { error: 'production' });
   if (!req.headers['content-type']?.startsWith('application/json'))
     return reply(415, { error: 'json' });
+  let adminVerified = false;
   try {
     if (webhook) {
       if (!trusted(token, req.headers['x-telegram-bot-api-secret-token']))
         return reply(403, { error: 'untrusted' });
-      const { adminDb } = await import('../src/firebase-admin.js');
+      const adminDb = getAdminDb();
       const update = req.body;
       if (update?.business_connection) await connection(adminDb, token, update.business_connection);
       else if (update?.business_message) await bankMessage(adminDb, token, update.business_message);
@@ -38,7 +40,7 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
     const action = req.body?.action;
     if (action === 'available' || action === 'create' || action === 'track') {
       if (!token && action !== 'track') return reply(action === 'available' ? 200 : 503, {available: false});
-      const { adminDb } = await import('../src/firebase-admin.js');
+      const adminDb = getAdminDb();
       if (action === 'track') {
         const result = await track(adminDb, req.body.orderNumber, req.body.key);
         return result ? reply(200, result) : reply(404, {error:'missing'});
@@ -60,13 +62,16 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
     if (!authorization?.startsWith('Bearer '))
       return reply(403, { error: 'auth' });
     const check = await fetch('https://francolli.onrender.com/api/admin/status', {
-      headers: { authorization }, signal: AbortSignal.timeout(8000),
+      headers: { authorization }, signal: AbortSignal.timeout(20000),
       cache: 'no-store', redirect: 'error',
-    });
-    const auth = check.ok && await check.json();
+    }).catch(() => null);
+    if (!check?.ok) return reply(503, {error:'render'});
+    const auth = await check.json().catch(() => null);
+    if (!auth) return reply(503, {error:'render'});
     if (!auth?.authenticated || auth.mode !== 'env') return reply(403, { error: 'auth' });
+    adminVerified = true;
     if (!token && action !== 'ship' && action !== 'orders') return reply(503, { error: 'token' });
-    const { adminDb } = await import('../src/firebase-admin.js');
+    const adminDb = getAdminDb();
     switch (req.body?.action) {
       case 'connect': return reply(200, await connect(adminDb, token));
       case 'probe': return reply(200, await probe(adminDb, token));
@@ -86,6 +91,10 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
   } catch (error) {
     if (error instanceof CheckoutError) return reply(400, {error:error.message});
     // Never log Telegram fetch errors: the request URL contains the bot token.
-    return reply(502, { error: error instanceof Error && error.message === 'telegram' ? 'telegram' : 'service' });
+    const reason = error instanceof TelegramError ? error.reason : storageError(error);
+    if (adminVerified) return reply(502, {error: reason});
+    if (!webhook && req.body?.action === 'available')
+      return reply(503, {available: false, error: reason.startsWith('firebase_') ? reason : 'service'});
+    return reply(502, {error: 'service'});
   }
 }

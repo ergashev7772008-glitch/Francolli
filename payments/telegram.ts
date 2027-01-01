@@ -13,12 +13,22 @@ export function trusted(token: string, header: unknown) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+export class TelegramError extends Error {
+  constructor(readonly reason: 'telegram' | 'telegram_token' | 'telegram_settings' | 'telegram_hook') {
+    super('telegram');
+  }
+}
+
 export async function telegram(token: string, method: string, body: object = {}) {
   const response = await fetch('https://api.telegram.org/bot' + token + '/' + method, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(5000), redirect: 'error',
-  });
-  const data = await response.json();
-  if (!response.ok || !data.ok) throw new Error('telegram');
+  }).catch(() => { throw new TelegramError('telegram'); });
+  const data = await response.json().catch(() => null);
+  if (response.status === 401 || (response.status === 404 && method === 'getMe'))
+    throw new TelegramError('telegram_token');
+  if (!response.ok || !data?.ok) throw new TelegramError(
+    method === 'setMySettings' ? 'telegram_settings' : method === 'setWebhook' ? 'telegram_hook' : 'telegram'
+  );
   return data.result;
 }
