@@ -6,18 +6,36 @@ function clean(value?: string) {
   return (value || '').trim().replace(/^(["'])([\s\S]*)\1$/, '$2').trim();
 }
 
+// Accept a copied JSON field (including the trailing comma) as well as its value.
+function field(input: string | undefined, name: string) {
+  const text = (input || '').trim().replace(/,$/, '').trim();
+  if (text.startsWith('"' + name + '"')) return clean(text.replace(/^"[^"]+"\s*:\s*/, ''));
+  return clean(text);
+}
+
 class ConfigError extends Error {}
 
+function serviceAccount(input?: string) {
+  if (!input?.trim().startsWith('{')) return;
+  try {
+    const account = JSON.parse(input);
+    if (account.type === 'service_account' && typeof account.client_email === 'string' &&
+        typeof account.private_key === 'string' && typeof account.project_id === 'string') return account;
+  } catch { /* Do not include any part of the JSON in errors. */ }
+  throw new ConfigError('firebase_key');
+}
+
 export function paymentConfig(env: NodeJS.ProcessEnv) {
-  const clientEmail = clean(env.FIREBASE_CLIENT_EMAIL);
-  const projectId = clean(env.FIREBASE_PROJECT_ID) ||
+  const account = serviceAccount(env.FIREBASE_PRIVATE_KEY);
+  const clientEmail = account?.client_email || field(env.FIREBASE_CLIENT_EMAIL, 'client_email');
+  const projectId = field(env.FIREBASE_PROJECT_ID, 'project_id') || account?.project_id ||
     clientEmail.match(/@([a-z0-9-]+)\.iam\.gserviceaccount\.com$/)?.[1];
-  const databaseId = clean(env.FIRESTORE_DATABASE_ID);
+  const databaseId = field(env.FIRESTORE_DATABASE_ID, 'firestoreDatabaseId');
   if (!/^[^@\s]+@[^@\s]+\.gserviceaccount\.com$/.test(clientEmail)) throw new ConfigError('firebase_email');
   if (!projectId || !/^[a-z][a-z0-9-]+$/.test(projectId)) throw new ConfigError('firebase_project');
   if (!databaseId || /[\s/]/.test(databaseId)) throw new ConfigError('firebase_database');
 
-  const pem = clean(env.FIREBASE_PRIVATE_KEY).replace(/(?:\\+r)?\\+n|\r\n?/g, '\n');
+  const pem = (account?.private_key || field(env.FIREBASE_PRIVATE_KEY, 'private_key')).replace(/(?:\\+r)?\\+n|\r\n?/g, '\n');
   let privateKey: string;
   try {
     const key = createPrivateKey(pem);
@@ -47,7 +65,7 @@ export function storageError(error: unknown) {
     return 'firebase_account';
   if (/SERVICE_DISABLED|has not been used|API.*disabled/i.test(text)) return 'firebase_api';
   if (/permission.denied|insufficient permissions/i.test(text) || code === 7) return 'firebase_access';
-  if (/not.found|database .*does not exist/i.test(text) && !/module/i.test(text) || code === 5) return 'firebase_database';
+  if (code === 5 || (/not.found|database .*does not exist/i.test(text) && !/module/i.test(text))) return 'firebase_database';
   if (/resource.exhausted|quota/i.test(text) || code === 8) return 'firebase_quota';
   if (/deadline.exceeded|unavailable|ETIMEDOUT|ENOTFOUND/i.test(text) || code === 4 || code === 14) return 'firebase_network';
   if (/module|dependency|package/i.test(text)) return 'firebase_sdk';

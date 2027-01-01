@@ -46,3 +46,17 @@ test('production Firestore client can read a named database', {
   await db.doc('francolliPayments/owner').get();
   await db.terminate();
 });
+
+test('copied JSON lines and complete service account JSON are accepted', () => {
+  const email = 'demo@demo-francolli.iam.gserviceaccount.com';
+  const fromLines = paymentConfig({...env, FIREBASE_CLIENT_EMAIL: ' "client_email": "' + email + '",',
+    FIREBASE_PRIVATE_KEY: '"private_key": ' + JSON.stringify(pem) + ','});
+  assert.equal(fromLines.clientEmail, email);
+  assert.ok(fromLines.privateKey === pem);
+  const account = {type:'service_account',project_id:'demo-francolli',client_email:email,private_key:pem};
+  const fromJson = paymentConfig({FIRESTORE_DATABASE_ID: 'test-payments', FIREBASE_PRIVATE_KEY:JSON.stringify(account)});
+  assert.equal(fromJson.projectId,fromLines.projectId);
+  assert.equal(fromJson.clientEmail, email);
+  assert.ok(fromJson.privateKey === pem);
+  assert.throws(() => paymentConfig({...env,FIREBASE_PRIVATE_KEY:'{"private_key":"secret"'}), e => storageError(e) === 'firebase_key');
+});

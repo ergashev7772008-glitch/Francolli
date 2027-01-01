@@ -16,7 +16,7 @@ const messages: Record<string, [string, string]> = {
   received: ['HUMO botidan javob keldi. Karta kirimlarini aniqlash imkoniyati hali tasdiqlanmagan.', 'Бот HUMO ответил. Доступ к уведомлениям о зачислениях пока не подтверждён.'],
   telegram: ['Telegram so‘rovni qabul qilmadi. Token va ikkala botning aloqa ruxsatini tekshiring.', 'Telegram отклонил запрос. Проверьте токен и разрешения обоих ботов.'],
   render: ['Render javob bermadi. Bir daqiqadan so‘ng qayta urinib ko‘ring.', 'Render не отвечает. Повторите через минуту.'],
-  firebase_email: ['Vercel’da FIREBASE_CLIENT_EMAIL ga xizmat hisobining client_email qiymatini kiriting.', 'Укажите client_email сервисного аккаунта в FIREBASE_CLIENT_EMAIL в Vercel.'],
+  firebase_email: ['Vercel’da FIREBASE_CLIENT_EMAIL ga Firebase JSON faylidagi client_email qiymatini kiriting. Saqlang va Redeploy tugmasini bosing.', 'Укажите client_email сервисного аккаунта в FIREBASE_CLIENT_EMAIL в Vercel.'],
   firebase_project: ['Vercel’da FIREBASE_PROJECT_ID ni tekshiring.', 'Проверьте FIREBASE_PROJECT_ID в Vercel.'],
   firebase_key: ['Vercel’da FIREBASE_PRIVATE_KEY ni tekshiring. JSON faylidagi private_key qiymatini to‘liq kiriting.', 'Проверьте FIREBASE_PRIVATE_KEY в Vercel. Скопируйте значение private_key из JSON целиком.'],
   firebase_account: ['Google xizmat hisobi kalitini qabul qilmadi. FIREBASE_CLIENT_EMAIL va FIREBASE_PRIVATE_KEY bitta faol kalit faylidan olinganini tekshiring.', 'Google отклонил ключ. Проверьте, что FIREBASE_CLIENT_EMAIL и FIREBASE_PRIVATE_KEY взяты из одного действующего файла.'],
@@ -94,6 +94,10 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
       <p role="status" className="mt-3 text-sm leading-6 text-stone-800">
         {pending ? (ru ? 'Проверяем…' : 'Tekshirilmoqda…') : access || (state && (messages[state] || messages.service)[ru ? 1 : 0])}
       </p>
+      {!pending && ['firebase_email', 'firebase_key', 'firebase_account', 'firebase_project', 'firebase_database', 'token', 'telegram_token'].includes(state) &&
+        <a href="https://vercel.com/janobai/francolli/settings/environment-variables" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-orange-800">
+          {ru ? 'Настройки Vercel' : 'Vercel sozlamalarini ochish'} <ExternalLink size={16}/>
+        </a>}
       {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-orange-800">
         {ru ? 'Открыть Telegram' : 'Telegramni ochish'} <ExternalLink size={16}/>
       </a>}
