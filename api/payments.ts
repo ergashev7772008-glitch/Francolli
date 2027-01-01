@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { getAdminDb, storageError } from '../src/firebase-admin.js';
+import { getAdminDb, paymentFailure } from '../src/firebase-admin.js';
 import { site, trusted, TelegramError } from '../payments/telegram.js';
 import { customerMessage, bankMessage, connection } from '../payments/secretary.js';
 import { ready, createTransfer, track, paidOrders, waitingOrders, ship } from '../payments/transfers.js';
@@ -91,7 +91,7 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
   } catch (error) {
     if (error instanceof CheckoutError) return reply(400, {error:error.message});
     // Never log Telegram fetch errors: the request URL contains the bot token.
-    const reason = error instanceof TelegramError ? error.reason : storageError(error);
+    const reason = error instanceof TelegramError ? error.reason : await paymentFailure(error);
     if (adminVerified) return reply(502, {error: reason});
     if (!webhook && req.body?.action === 'available')
       return reply(503, {available: false, error: reason.startsWith('firebase_') ? reason : 'service'});

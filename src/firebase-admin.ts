@@ -47,11 +47,13 @@ export function paymentConfig(env: NodeJS.ProcessEnv) {
   return { projectId, clientEmail, privateKey, databaseId };
 }
 
+let paymentCredential: ReturnType<typeof cert> | undefined;
 let db: ReturnType<typeof getFirestore> | undefined;
 export function getAdminDb() {
   if (db) return db;
   const {databaseId, ...account} = paymentConfig(process.env);
-  const app = initializeApp({projectId: account.projectId, credential: cert(account)}, 'francolli-payments');
+  paymentCredential = cert(account);
+  const app = initializeApp({projectId: account.projectId, credential: paymentCredential}, 'francolli-payments');
   db = getFirestore(app, databaseId);
   return db;
 }
@@ -70,4 +72,36 @@ export function storageError(error: unknown) {
   if (/deadline.exceeded|unavailable|ETIMEDOUT|ENOTFOUND/i.test(text) || code === 4 || code === 14) return 'firebase_network';
   if (/module|dependency|package/i.test(text)) return 'firebase_sdk';
   return 'service';
+}
+
+// A Firestore UNAUTHENTICATED can hide both credential and transport failures.
+// Ask the Admin SDK to authenticate the very same account only on that failure.
+// Share one check per warm instance for a minute. Never return or log the token.
+let lastCheck: {until: number; result: Promise<string>} | undefined;
+
+export function accountFailure(error: unknown, fullJson: boolean) {
+  const e = error as {message?: string; response?: {data?: {error_description?: string}}};
+  const detail = [e?.message, e?.response?.data?.error_description].join(' ');
+  if (/invalid jwt signature|invalid signature|key (?:is )?(?:disabled|deleted|revoked)/i.test(detail))
+    return fullJson ? 'firebase_key_rejected' : 'firebase_key_pair';
+  if (/account (?:not found|has been deleted|has been disabled|disabled|does not exist)|invalid (?:email|issuer)|invalid_client/i.test(detail))
+    return 'firebase_identity';
+  if (/short.lived|reasonable timeframe|clock skew/i.test(detail)) return 'firebase_time';
+  if (storageError(error) === 'firebase_network') return 'firebase_network';
+  return 'firebase_account';
+}
+
+export async function paymentFailure(error: unknown) {
+  const reason = storageError(error);
+  if (reason !== 'firebase_account' || !paymentCredential) return reason;
+  const now = Date.now();
+  if (!lastCheck || now >= lastCheck.until) {
+    const fullJson = !!process.env.FIREBASE_PRIVATE_KEY?.trim().startsWith('{');
+    const result = paymentCredential.getAccessToken().then(
+      () => 'firebase_transport',
+      failure => accountFailure(failure, fullJson)
+    );
+    lastCheck = {until: now + 60_000, result};
+  }
+  return lastCheck.result;
 }

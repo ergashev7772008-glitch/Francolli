@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { getAdminDb, paymentConfig, storageError } from './src/firebase-admin.ts';
+import { getAdminDb, paymentConfig, storageError, accountFailure, paymentFailure } from './src/firebase-admin.ts';
 import { telegram, TelegramError } from './payments/telegram.ts';
 
 const pem = generateKeyPairSync('rsa', {modulusLength:2048}).privateKey.export({format:'pem',type:'pkcs8'}).toString();
@@ -59,4 +59,14 @@ test('copied JSON lines and complete service account JSON are accepted', () => {
   assert.equal(fromJson.clientEmail, email);
   assert.ok(fromJson.privateKey === pem);
   assert.throws(() => paymentConfig({...env,FIREBASE_PRIVATE_KEY:'{"private_key":"secret"'}), e => storageError(e) === 'firebase_key');
+});
+
+test('OAuth rejections are distinguished without disclosing credentials or provider text', async () => {
+  const failure = {message:'invalid_grant',response:{data:{error_description:'Invalid JWT Signature. sensitive'}}};
+  assert.equal(accountFailure(failure, true),'firebase_key_rejected');
+  assert.equal(accountFailure(failure, false),'firebase_key_pair');
+  assert.equal(accountFailure(new Error('Invalid grant: account not found (private)'), true),'firebase_identity');
+  assert.equal(accountFailure(new Error('invalid_grant: JWT must be a short-lived token'), true),'firebase_time');
+  assert.equal(accountFailure(new Error('unrecognized secret'), true),'firebase_account');
+  assert.equal(await paymentFailure({code:7}), 'firebase_access');
 });
