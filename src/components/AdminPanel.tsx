@@ -1,3 +1,4 @@
+import { AdminRecovery } from './AdminRecovery';
 import { PaymentSetup } from './PaymentSetup';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -140,6 +141,8 @@ export function AdminPanel({
     'loading'
   );
   const [envLogin, setEnvLogin] = useState(false);
+  const [instance, setInstance] = useState('');
+  const [suggestion, setSuggestion] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
@@ -189,15 +192,18 @@ export function AdminPanel({
   const checkStatus = useCallback(async (activeToken: string | null) => {
     try {
       const res = await fetch('/api/admin/status', {
+        cache: 'no-store',
         headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
       });
       const data = (await res.json()) as {
         mode: 'env' | 'claimed' | 'claim';
         authenticated: boolean;
+        instance?: string;
       };
       if (data.authenticated && activeToken) {
         return;
       }
+      setInstance(data.instance || '');
       setEnvLogin(data.mode === 'env');
       setAuthMode(data.mode === 'claim' ? 'claim' : 'login');
     } catch {
@@ -268,6 +274,8 @@ export function AdminPanel({
         token?: string;
         error?: string;
         retryAfter?: number;
+        mode?: string;
+        instance?: string;
       };
       if (res.status === 429) {
         const minutes = Math.ceil((data.retryAfter || 600) / 60);
@@ -275,7 +283,9 @@ export function AdminPanel({
           : `Urinishlar ko‘payib ketdi. ${minutes} daqiqadan keyin qayta urinib ko‘ring.`);
         return;
       }
-      if (res.status === 401 && envLogin) {
+      if (res.status === 401 && (envLogin || data.mode === 'env')) {
+        setEnvLogin(true);
+        if (!instance && data.instance) setInstance(data.instance);
         setAuthError(lang === 'ru'
           ? 'Пароль не совпал. Скопируйте значение ADMIN_PASSCODE из Render. Проверьте, не подставил ли браузер прежний пароль.'
           : 'Parol mos kelmadi. Render’dagi ADMIN_PASSCODE qiymatini kiriting. Brauzer eski parolni avtomatik qo‘ymaganini tekshiring.');
@@ -288,6 +298,7 @@ export function AdminPanel({
         );
         return;
       }
+      setSuggestion('');
       setToken(data.token);
       setShowPasscode(false);
     } catch {
@@ -541,14 +552,12 @@ export function AdminPanel({
                     ? 'Вход в админ-панель'
                     : 'Admin panelga kirish'}
               </h1>
-              <p className="text-xs text-stone-500">
+              <p className="text-xs break-words text-stone-500">
                 {authMode === 'claim'
-                  ? lang === 'ru'
-                    ? 'Первый запуск: задайте ваш код доступа (например, admin12345).'
-                    : 'Birinchi kirish: boshqaruv kodini kiriting (masalan, admin12345).'
-                  : lang === 'ru'
-                    ? 'Введите секретный код для управления магазином.'
-                    : 'Butun do‘konni boshqarish uchun admin kodini kiriting.'}
+                  ? (lang === 'ru' ? 'Задайте свой код доступа.' : 'Boshqaruv kodini yarating.')
+                  : envLogin
+                    ? (lang === 'ru' ? 'Используйте пароль ADMIN_PASSCODE из Render.' : 'Render’dagi ADMIN_PASSCODE parolini kiriting.')
+                    : (lang === 'ru' ? 'Введите код для управления магазином.' : 'Do‘konni boshqarish uchun admin kodini kiriting.')}
               </p>
             </div>
           </div>
@@ -565,11 +574,14 @@ export function AdminPanel({
                   id="admin-passcode"
                   name="passcode"
                   minLength={authMode === 'claim' ? 4 : undefined}
-                  autoComplete={authMode === 'claim' ? 'new-password' : 'current-password'}
+                  autoComplete={authMode === 'claim' || suggestion ? 'new-password' : 'current-password'}
+                  key={suggestion ? 'generated' : 'manual'}
+                  readOnly={!!suggestion}
+                  {...(suggestion ? {value: suggestion} : {})}
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  autoFocus
+                  autoFocus={!suggestion}
                   placeholder="••••••••"
                   className="h-11 w-full border border-stone-300 px-3 pr-11 font-mono text-sm text-stone-950 outline-none focus:border-stone-950"
                 />
@@ -596,6 +608,8 @@ export function AdminPanel({
               </div>
             </div>
 
+            {suggestion && <AdminRecovery lang={lang} instance={instance} password={suggestion}
+              onCancel={() => {setShowPasscode(false); setAuthError(null); setSuggestion('');}} />}
             {authError && (
               <div
                 role="alert"
@@ -618,19 +632,17 @@ export function AdminPanel({
                   ? 'Войти'
                   : 'Kirish'}
             </button>
-            {envLogin && <details className="text-xs leading-5 text-stone-600">
-              <summary className="cursor-pointer font-medium text-stone-800">
-                {lang === 'ru' ? 'Как сменить пароль?' : 'Parolni qanday yangilayman?'}
-              </summary>
-              <p className="mt-2">
-                {lang === 'ru'
-                  ? 'В Render откройте francolli → Environment. Измените только Value для ADMIN_PASSCODE. Нажмите Save and Deploy. После статуса Live войдите с новым паролем.'
-                  : 'Render’da francolli → Environment bo‘limini oching. ADMIN_PASSCODE qatorida faqat Value maydoniga yangi parol yozing. Save and Deploy tugmasini bosing. Live holati chiqqach, yangi parol bilan kiring.'}
-              </p>
-              <a href="https://dashboard.render.com/" target="_blank" rel="noreferrer" className="mt-2 inline-block underline">
-                {lang === 'ru' ? 'Открыть Render' : 'Render’ni ochish'}
-              </a>
-            </details>}
+            {envLogin && !suggestion && (
+              <button type="button" disabled={authSubmitting} className="min-h-11 w-full border border-stone-300 text-sm text-stone-800"
+                onClick={() => {
+                  setShowPasscode(false);
+                  setAuthError(null);
+                  const bytes = crypto.getRandomValues(new Uint8Array(16));
+                  setSuggestion(Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(''));
+                }}>
+                {lang === 'ru' ? 'Создать новый пароль для Render' : 'Render uchun yangi parol yaratish'}
+              </button>
+            )}
           </form>
         </div>
       </section>

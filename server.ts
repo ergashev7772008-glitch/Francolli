@@ -571,6 +571,8 @@ async function startServer() {
     }
   });
 
+  // Public restart marker for the setup page, independent of passwords and sessions.
+  const instance = crypto.randomUUID();
   // Admin Auth Status & Login
   app.use('/api/admin', (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -578,6 +580,7 @@ async function startServer() {
   });
   app.get('/api/admin/status', (req, res) => {
     res.json({
+      instance,
       mode: getAuthMode(),
       authenticated: verifyAdminToken(req.headers.authorization),
     });
@@ -627,7 +630,12 @@ async function startServer() {
     if (!passcode || !verifyPasscode(passcode)) {
       const nextCount = record && record.resetAt > now ? record.count + 1 : 1;
       loginFailures.set(ip, { count: nextCount, resetAt: now + 10 * 60 * 1000 });
-      res.status(401).json({ error: 'Noto‘g‘ri admin kodi.' });
+      res.status(401).json({
+        mode: getAuthMode(), instance,
+        error: getAuthMode() === 'env'
+          ? 'Parol mos kelmadi. Render’da francolli → Environment → ADMIN_PASSCODE qiymatini tekshiring.'
+          : 'Noto‘g‘ri admin kodi.',
+      });
       return;
     }
 
