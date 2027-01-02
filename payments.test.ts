@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { quote } from './payments/quote.ts';
-import { hookSecret, trusted } from './payments/telegram.ts';
+import { hookSecret, hookUrl, trusted, updates } from './payments/telegram.ts';
 import { PRODUCTS, DEFAULT_STORE_SETTINGS as settings } from './src/data/catalog.ts';
 
 const product = { ...PRODUCTS[0], price: 250000 };
@@ -42,7 +42,7 @@ test('webhook requires the exact configured secret', () => {
   assert.equal(trusted('', hookSecret('')), false);
 });
 
-import { isHumo, receive, probe, status } from './payments/humo.ts';
+import { isHumo, status } from './payments/humo.ts';
 import { connect, ownerDoc } from './payments/owner.ts';
 const reply = {
   from: { is_bot: true, username: 'HUMOcardbot', id: 555 },
@@ -50,14 +50,16 @@ const reply = {
   text: 'not a real transaction',
 };
 
-test('HUMO must reply directly in its own bot chat', () => {
-  assert.ok(isHumo(reply));
-  for (const other of [{ forward_origin: {} }, { via_bot: {} }, { business_connection_id: '1' },
+test('Only the private HUMO chat on a connected account can supply evidence', () => {
+  assert.ok(!isHumo(reply));
+  const connected = {...reply, business_connection_id:'owner'};
+  assert.ok(isHumo(connected));
+  for (const other of [{ forward_origin: {} }, { via_bot: {} }, { business_connection_id: '' },
     { from: { ...reply.from, is_bot: false } }, { from: { ...reply.from, username: 'other' } },
     { chat: { id: 555, type: 'group' } }, { chat: { id: 444, type: 'private' } }])
-    assert.ok(!isHumo({ ...reply, ...other }));
+    assert.ok(!isHumo({ ...connected, ...other }));
 });
-test('emulated store owner, one-time binding, direct HUMO test, replay and privacy', {
+test('emulated store owner, one-time binding, webhook diagnostics, replay and privacy', {
   skip: process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8099',
 }, async t => {
   const { initializeApp, deleteApp } = await import('firebase-admin/app');
@@ -67,39 +69,42 @@ test('emulated store owner, one-time binding, direct HUMO test, replay and priva
   const original = globalThis.fetch;
   t.after(async () => { globalThis.fetch = original; await deleteApp(app); });
   const sent: any[] = [];
+  let hook: Record<string,unknown> = {url:''};
   globalThis.fetch = async (input, options) => {
     const method = String(input).split('/').pop()!;
     const body = JSON.parse(String(options?.body));
     sent.push({method, body});
-    const result = ({ getMe: {username:'infopul_bot'}, getWebhookInfo: {url:''},
+    const result = ({ getMe: {username:'infopul_bot'}, getWebhookInfo: hook,
       sendMessage: {chat:reply.chat} } as Record<string, unknown>)[method] || true;
     return Response.json({ok:true,result});
   };
   const token = 'mock';
   await ownerDoc(db).delete();
   const { url } = await connect(db, token);
-  assert.equal(await status(db, token), 'pair');
+  const check = async (key = token) => status((await ownerDoc(db).get()).data(), key);
+  assert.equal(await check(), 'pair');
   assert.ok(url?.startsWith('https://t.me/infopul_bot?start=pair_'));
-  assert.ok((await probe(db, token)).error);
   const start = (id: number) => ({from:{id}, chat:{id,type:'private'}, text:'/start ' + url!.split('=')[1]});
-  await receive(db, token, start(123));
-  await receive(db, token, start(321));
+  await customerMessage(db, token, start(123));
+  await customerMessage(db, token, start(321));
   assert.equal((await ownerDoc(db).get()).get('owner'), 123);
-  assert.equal(await status(db, token), 'linked');
-  assert.equal((await probe(db, token)).state, 'waiting');
-  await probe(db, token);
-  assert.equal(sent.filter(s=>s.body.chat_id === '@HUMOcardbot').length, 1);
-  const n = sent.length;
-  const msg = {...reply, date: Math.floor(Date.now()/1000)};
-  await receive(db, token, {...msg, forward_origin: {}});
-  await receive(db, token, {...msg, date: msg.date - 10});
-  assert.equal(await status(db, token), 'waiting');
-  await receive(db, token, msg);
-  await receive(db, token, msg);
-  assert.equal(await status(db, token), 'received');
-  assert.equal(await status(db, 'changed'), 'setup');
+  assert.equal(await check(), 'hook_missing');
+  hook = {url:'https://example.org/'};
+  assert.equal(await check(), 'existing_hook');
+  hook = {url:hookUrl, allowed_updates:['message']};
+  assert.equal(await check(), 'hook_missing');
+  hook = {url:hookUrl, allowed_updates:updates, pending_update_count:1, last_error_date:Date.now()/1000};
+  assert.equal(await check(), 'delivery_pending');
+  hook.pending_update_count = 0;
+  await ownerDoc(db).update({failed:true,sentAt:Date.now(),peerId:555,replyFrom:null});
+  assert.equal(await check(), 'linked');
+  await ownerDoc(db).update({replyFrom:555});
+  assert.equal(await check(), 'linked');
+  assert.equal(await check('changed'), 'setup');
+  assert.equal(await customerMessage(db,token,reply), false);
+  assert.equal(sent.filter(s=>s.method === 'sendMessage').length, 2);
+  assert.equal(sent.filter(s=>s.body.chat_id === '@HUMOcardbot').length, 0);
   assert.ok(!JSON.stringify((await ownerDoc(db).get()).data()).includes(reply.text));
-  assert.equal(sent.length,n);
   assert.ok((await db.collection('orders').get()).empty);
 });
 

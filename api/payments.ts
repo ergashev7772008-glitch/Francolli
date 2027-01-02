@@ -5,7 +5,7 @@ import { customerMessage, bankMessage, connection } from '../payments/secretary.
 import { ready, createTransfer, track, paidOrders, waitingOrders, ship } from '../payments/transfers.js';
 import { quote, CheckoutError } from '../payments/quote.js';
 import { connect, ownerDoc } from '../payments/owner.js';
-import { probe, receive, status } from '../payments/humo.js';
+import { status } from '../payments/humo.js';
 
 export default async function handler(req: IncomingMessage & {body?: any}, res: ServerResponse) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -31,9 +31,7 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
       const update = req.body;
       if (update?.business_connection) await connection(adminDb, token, update.business_connection);
       else if (update?.business_message) await bankMessage(adminDb, token, update.business_message);
-      else if (update?.message && !(await customerMessage(adminDb, token, update.message))) {
-        await receive(adminDb, token, update.message);
-      }
+      else if (update?.message) await customerMessage(adminDb, token, update.message);
       return reply(200, { ok: true });
     }
     if (req.headers.origin !== site) return reply(403, {error: 'auth'});
@@ -74,7 +72,6 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
     const adminDb = getAdminDb();
     switch (req.body?.action) {
       case 'connect': return reply(200, await connect(adminDb, token));
-      case 'probe': return reply(200, await probe(adminDb, token));
       case 'orders': return reply(200, {orders: [...await waitingOrders(adminDb), ...await paidOrders(adminDb)]});
       case 'ship': {
         const order = await ship(adminDb, req.body.orderNumber, req.body.status);
@@ -82,7 +79,9 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
       }
       case 'status': {
         const owner = (await ownerDoc(adminDb).get()).data();
-        return reply(200, {state: await status(adminDb, token), business: !!owner?.business, creditFormat: owner?.creditFormat || null,
+        const state = await status(owner, token);
+        if (state !== 'linked') return reply(200, {state});
+        return reply(200, {state, business: !!owner?.business, creditFormat: owner?.creditFormat || null,
           seen: !!owner?.business && owner.seenBusiness === owner.business,
           available: ready(owner, token, last4)});
       }

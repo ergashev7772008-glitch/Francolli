@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { parseEvidence } from './evidence.js';
-import { ownerDoc, digest, privateSender } from './owner.js';
+import { ownerDoc, digest, pair, privateSender } from './owner.js';
 import { isHumo } from './humo.js';
 import { telegram } from './telegram.js';
 import { recordEvidence, transfer, validReference } from './transfers.js';
@@ -15,13 +15,13 @@ export async function connection(db: Firestore, token: string, event: any) {
         (event.user_chat_id !== event.user.id) || event.date < (data.businessDate || 0)) return;
     if (!event.is_enabled && data.business !== event.id) return;
     tx.update(doc, { business: event.is_enabled ? event.id : null, businessDate: event.date,
-      seenBusiness: null });
+      seenBusiness: null, creditFormat: null });
   });
 }
 
 export async function bankMessage(db: Firestore, token: string, message: any) {
   const key = message?.business_connection_id;
-  if (!key || !isHumo(message, true) || message.sender_business_bot || message.edit_date ||
+  if (!key || !isHumo(message) || message.sender_business_bot || message.edit_date ||
       typeof message.text !== 'string' || !Number.isSafeInteger(message.date) ||
       Math.abs(Date.now()/1000 - message.date) > 600) return;
   const doc = ownerDoc(db);
@@ -48,9 +48,14 @@ export async function bankMessage(db: Firestore, token: string, message: any) {
 export async function customerMessage(db: Firestore, token: string, message: any, read = readReceipt) {
   const user = privateSender(message);
   if (!user || message.forward_origin || message.business_connection_id || message.via_bot) return false;
+  if (await pair(db, token, message)) return true;
   const start = /^\/start (FRC-[A-F0-9]{12})_([a-f0-9]{40})$/.exec(message.text || '');
   const send = (text: string) => telegram(token, 'sendMessage', {chat_id: user, text});
   const session = db.collection('francolliBotSessions').doc(String(user));
+  if (message.text === '/start') {
+    await send('Francolli. Chek yuborish uchun saytdagi buyurtma havolasidan kiring. PIN va SMS kodini yubormang.');
+    return true;
+  }
   if (start) {
     const doc = transfer(db, start[1]);
     const prompt = await db.runTransaction(async tx => {

@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
-import { bot, hookSecret, hookUrl, telegram } from './telegram.js';
+import { bot, hookSecret, hookUrl, telegram, updates } from './telegram.js';
 
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export const ownerDoc = (db: Firestore) => db.doc('francolliPayments/owner');
@@ -14,7 +14,7 @@ export async function connect(db: Firestore, token: string) {
   if (hook.url && hook.url !== hookUrl) return { error: 'existing_hook' };
   await telegram(token, 'setMySettings', { can_communicate_with_bots: true, can_connect_to_business: true });
   await telegram(token, 'setWebhook', {
-    url: hookUrl, secret_token: hookSecret(token), allowed_updates: ['message', 'business_connection', 'business_message'],
+    url: hookUrl, secret_token: hookSecret(token), allowed_updates: updates,
   });
   if (current.get('owner')) {
     await ref.update({ connected: digest(token) });

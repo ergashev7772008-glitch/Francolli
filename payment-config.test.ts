@@ -31,7 +31,7 @@ test('missing or invalid settings fail closed, returning only known labels', () 
 test('Telegram rejections identify the failed step without returning credentials', async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
-  for (const [method, code, reason] of [['getMe',401,'telegram_token'],['setWebhook',400,'telegram_hook'],['setMySettings',400,'telegram_settings']] as const) {
+  for (const [method, code, reason] of [['getMe',401,'telegram_token'],['getWebhookInfo',429,'telegram_busy'],['getWebhookInfo',503,'telegram_busy'],['setWebhook',400,'telegram_hook'],['setMySettings',400,'telegram_settings']] as const) {
     globalThis.fetch = async () => Response.json({ok:false,description:'secret'}, {status:code});
     await assert.rejects(telegram('mock',method), e => e instanceof TelegramError && e.reason === reason && !JSON.stringify(e).includes('secret'));
   }

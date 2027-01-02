@@ -9,12 +9,18 @@ const messages: Record<string, [string, string]> = {
   wrong_bot: ['Token @infopul_bot ga tegishli emas.', 'Токен другого бота. Нужен @infopul_bot.'],
   existing_hook: ['Bot boshqa saytga ulangan. Ulanish o‘zgartirilmadi.', 'Бот подключён к другому сайту. Подключение сохранено.'],
   pair: ['Telegram’da Start tugmasini bosing. Havola faqat siz uchun, 5 daqiqa amal qiladi. So‘ng holatni tekshiring.', 'Нажмите Start в Telegram. Личная ссылка действует 5 минут. Затем проверьте статус.'],
-  linked: ['Sayt va @infopul_bot ulandi. HUMO bilan aloqani sinashingiz mumkin.', 'Сайт подключён к @infopul_bot. Можно проверить связь с HUMO.'],
-  waiting: ['Sinov yuborildi. Ikki daqiqa ichida holatni tekshiring.', 'Запрос отправлен. Проверьте статус в течение двух минут.'],
-  wait: ['Avval ulanish holatini tekshiring. Sinovlar oralig‘i 2 daqiqa.', 'Проверьте статус. Между запросами должно пройти 2 минуты.'],
-  unanswered: ['HUMO javobi kelmadi. HUMO bilan bog‘lanib, botlararo aloqani aniqlashtiring.', 'Нет ответа от HUMO. Уточните у HUMO поддержку связи между ботами.'],
-  received: ['HUMO botidan javob keldi. Karta kirimlarini aniqlash imkoniyati hali tasdiqlanmagan.', 'Бот HUMO ответил. Доступ к уведомлениям о зачислениях пока не подтверждён.'],
-  telegram: ['Telegram so‘rovni qabul qilmadi. Token va ikkala botning aloqa ruxsatini tekshiring.', 'Telegram отклонил запрос. Проверьте токен и разрешения обоих ботов.'],
+  linked: ['Bot do‘konga ulangan. «Holatni tekshirish» tugmasini bosing.', 'Бот привязан к магазину. Нажмите «Проверить статус».'],
+  hook_missing: ['Saytga xabar yetkazish sozlamalari to‘liq emas. «Botni ulash» tugmasini bosing.', 'Доставка сообщений не настроена. Нажмите «Подключить бота».'],
+  delivery_pending: ['Telegram xabarlarni saytga yetkaza olmadi. Bir daqiqadan so‘ng holatni yana tekshiring.', 'Telegram не смог доставить сообщения. Проверьте статус через минуту.'],
+  automation: ['Bot do‘konga ulangan. Telegram → Настройки → Изм. → Автоматизация чатов bo‘limida @infopul_bot uchun faqat @HUMOcardbot chatini tanlab, saqlang. Ikkala botni ham bitta Telegram hisobida oching.', 'Бот привязан к магазину. В настройках Telegram выберите Изм. → Автоматизация чатов. Дайте @infopul_bot доступ только к @HUMOcardbot и сохраните. Используйте один аккаунт для обоих ботов.'],
+  waiting: ['Telegram hisobi ulangan. HUMO’dan yangi matnli javob kutilmoqda. HUMO menyusidan yordam bo‘limini oching. Javob kelgach, holatni yana tekshiring. Pul o‘tkazish shart emas.', 'Аккаунт Telegram подключён. Откройте помощь в меню HUMO. После нового текстового ответа проверьте статус ещё раз. Перевод не нужен.'],
+  seen: ['HUMO xabari keldi. Kirim formati hali tekshirilmadi. Avtomatik tasdiqlash uchun kirimda summa, karta oxiri, RRN va FRC- buyurtma kodi bo‘lishi kerak.', 'Сообщение HUMO получено. Формат зачисления ещё не проверен. Для подтверждения нужны сумма, последние цифры карты, RRN и код заказа FRC-.'],
+  format: ['HUMO xabari keldi. Kirim formatini tanib bo‘lmadi. Summa, karta oxiri, RRN va FRC- buyurtma kodi borligini tekshiring.', 'Сообщение HUMO получено. Формат зачисления не распознан. Проверьте сумму, последние цифры карты, RRN и код заказа FRC-.'],
+  card: ['Kirim formati tanildi. Vercel’da HUMO_LAST4 ni sozlang va qayta joylang.', 'Формат зачисления распознан. Укажите HUMO_LAST4 в Vercel и повторите развёртывание.'],
+  ready: ['HUMO kirim formati tanildi. Chek qabul qilish yoqildi.', 'Формат зачисления HUMO распознан. Приём чеков включён.'],
+  telegram: ['Telegram so‘rovni rad etdi. Birozdan so‘ng qayta urinib ko‘ring.', 'Telegram отклонил запрос. Повторите позже.'],
+  telegram_network: ['Telegram javob bermadi. Holatni qayta tekshiring.', 'Telegram не отвечает. Проверьте статус ещё раз.'],
+  telegram_busy: ['Telegram vaqtincha band. Bir daqiqadan keyin qayta urinib ko‘ring.', 'Telegram временно недоступен. Повторите через минуту.'],
   render: ['Render javob bermadi. Bir daqiqadan so‘ng qayta urinib ko‘ring.', 'Render не отвечает. Повторите через минуту.'],
   firebase_email: ['Vercel’da FIREBASE_CLIENT_EMAIL ga Firebase JSON faylidagi client_email qiymatini kiriting. Saqlang va Redeploy tugmasini bosing.', 'Укажите client_email сервисного аккаунта в FIREBASE_CLIENT_EMAIL в Vercel.'],
   firebase_project: ['Vercel’da FIREBASE_PROJECT_ID ni tekshiring.', 'Проверьте FIREBASE_PROJECT_ID в Vercel.'],
@@ -42,12 +48,9 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
   const [pending, setPending] = useState(false);
   const [state, setState] = useState('');
   const [link, setLink] = useState('');
-  const [access, setAccess] = useState('');
-  const [linked, setLinked] = useState(false);
 
-  async function run(action: 'connect' | 'status' | 'probe') {
+  async function run(action: 'connect' | 'status') {
     setPending(true);
-    setAccess('');
     if (action === 'connect') setLink('');
     try {
       const response = await fetch('/api/payments', {
@@ -55,25 +58,19 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
         body: JSON.stringify({ action }), signal: AbortSignal.timeout(30000),
       });
       const data = await response.json();
-      if (action === 'status' && !data.error && data.state !== 'setup' && data.state !== 'pair') {
-        setAccess(data.creditFormat === 'unrecognized' && data.seen
-          ? (ru ? 'Формат поступления не распознан. Проверьте RRN, сумму, карту и номер заказа.'
-            : 'Kirim shakli tanilmadi. RRN, summa, karta oxiri va buyurtma kodini tekshiring.')
-          : data.available
-          ? (ru ? 'Сообщение HUMO получено. Приём чеков включён.' : 'HUMO xabari olindi. Chek qabul qilish yoqildi.')
-          : data.seen ? (ru ? 'Настройте HUMO_LAST4 в Vercel.' : 'Vercel’da HUMO_LAST4 ni sozlang.')
-          : data.business ? (ru ? 'Аккаунт подключён. Ожидается новое сообщение HUMO.' : 'Hisob ulandi. HUMO’dan yangi xabar kutilmoqda.')
-          : (ru ? 'Подключите @infopul_bot в Telegram только к чату HUMO.' : 'Telegram sozlamalarida @infopul_bot ga faqat HUMO chatini ulang.'));
-      } else setAccess('');
-      if (data.error) {
-        setLinked(false);
-        return setState(data.error);
-      }
+      if (data.error) return setState(data.error);
       if (!response.ok) throw new Error();
+      if (action === 'status' && data.state === 'linked') {
+        setLink('');
+        if (!data.business) return setState('automation');
+        if (!data.seen) return setState('waiting');
+        if (data.creditFormat === 'unrecognized') return setState('format');
+        if (data.creditFormat !== 'recognized') return setState('seen');
+        return setState(data.available ? 'ready' : 'card');
+      }
       const pairing = data.url && /^https:\/\/t\.me\/infopul_bot\?start=pair_[a-f0-9]{48}$/.test(data.url);
       const next = pairing ? 'pair' : data.linked ? 'linked' : data.state;
       setLink(pairing ? data.url : next === 'pair' ? link : '');
-      setLinked(['linked', 'waiting', 'unanswered', 'received', 'telegram'].includes(next));
       setState(next);
     } catch {
       setState('service');
@@ -97,7 +94,7 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
         </button>
       </div>
       <p role="status" className="mt-3 text-sm leading-6 text-stone-800">
-        {pending ? (ru ? 'Проверяем…' : 'Tekshirilmoqda…') : access || (state && (messages[state] || messages.service)[ru ? 1 : 0])}
+        {pending ? (ru ? 'Проверяем…' : 'Tekshirilmoqda…') : (state && (messages[state] || messages.service)[ru ? 1 : 0])}
       </p>
       {!pending && ['firebase_email', 'firebase_key', 'firebase_account', 'firebase_key_rejected', 'firebase_key_pair', 'firebase_identity', 'firebase_project', 'firebase_database', 'token', 'telegram_token'].includes(state) &&
         <a href="https://vercel.com/janobai/francolli/settings/environment-variables" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-orange-800">
@@ -106,12 +103,10 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
       {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-orange-800">
         {ru ? 'Открыть Telegram' : 'Telegramni ochish'} <ExternalLink size={16}/>
       </a>}
-      {linked && <div className="mt-4 border-t border-stone-200 pt-4">
-        <p className="mb-3 text-sm text-stone-600">{ru ? 'Бот отправит команду /start боту @HUMOcardbot.' : 'Bot @HUMOcardbot ga bir marta /start buyrug‘ini yuboradi.'}</p>
-        <button type="button" disabled={pending} className="min-h-11 border border-stone-400 px-4 text-sm disabled:opacity-50" onClick={() => run('probe')}>
-          {ru ? 'Проверить связь с HUMO' : 'HUMO bilan aloqani sinash'}
-        </button>
-      </div>}
+      {!pending && state === 'waiting' &&
+        <a href="https://t.me/HUMOcardbot" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-orange-800">
+          {ru ? 'Открыть HUMO' : 'HUMO chatini ochish'} <ExternalLink size={16}/>
+        </a>}
     </section>
   );
 }
