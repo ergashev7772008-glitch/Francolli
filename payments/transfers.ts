@@ -14,7 +14,7 @@ export const transfer = (db: Firestore, id: string) => {
 };
 export function ready(owner: DocumentData | undefined, token: string, last4: string) {
   return Boolean(token && owner?.owner && owner.connected === digest(token) && owner.business &&
-    owner.humoId && owner.seenBusiness === owner.business && /^\d{4}$/.test(last4));
+    owner.humoId && owner.seenBusiness === owner.business && typeof last4 === 'string' && /^\d{4}$/.test(last4));
 }
 
 export async function createTransfer(db: Firestore, details: ReturnType<typeof quote>, last4: string) {

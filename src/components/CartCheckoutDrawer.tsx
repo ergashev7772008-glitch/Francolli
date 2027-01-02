@@ -87,6 +87,7 @@ export function CartCheckoutDrawer({
   const [ticket, setTicket] = useState(restoreTicket);
   const [showTicket, setShowTicket] = useState(true);
   const [receiptAvailable, setReceiptAvailable] = useState<boolean | null>(null);
+  const [paymentCheck, setPaymentCheck] = useState(0);
   const cardDisabled = !ticket && !receiptAvailable;
   const [settledTicket, setSettledTicket] = useState('');
   const finish = useCallback(() => {
@@ -103,7 +104,7 @@ export function CartCheckoutDrawer({
       if (active) setReceiptAvailable(data.available === true);
     }).catch(() => { if (active) setReceiptAvailable(false); });
     return () => {active = false;};
-  }, [isOpen, ticket]);
+  }, [isOpen, ticket, paymentCheck]);
   const [note, setNote] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
@@ -621,6 +622,12 @@ export function CartCheckoutDrawer({
                             ? 'При оплате картой отправьте чек через Telegram. Заказ примем после проверки чека и подтверждения зачисления на карту HUMO.'
                             : 'Karta orqali to‘lasangiz, chekni Telegram orqali yuboring. Chek tekshirilib, HUMO kartaga pul tushgani tasdiqlangach, buyurtmangiz qabul qilinadi.')}
                   </p>
+                  {!ticket && receiptAvailable === false && (
+                    <button type="button" className="min-h-10 text-sm underline"
+                      onClick={() => setPaymentCheck(n => n + 1)}>
+                      {lang === 'ru' ? 'Проверить ещё раз' : 'Qayta tekshirish'}
+                    </button>
+                  )}
                 </div>
 
                 <div>

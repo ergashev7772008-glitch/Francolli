@@ -73,3 +73,13 @@ test('remembered device and API tokens are separate and have absolute deadlines'
   assert.equal(s.resume(cookie),null);
   assert.ok(!s.verify('Bearer ' + last?.token));
 });
+
+test('unexpired Google logins survive Render restarts with an environment passcode', () => {
+  const original = adminSessions('restart-test-passcode', '');
+  const header = 'Bearer ' + original.issue().token;
+  const restarted = adminSessions('restart-test-passcode', '');
+  assert.ok(restarted.verify(header));
+  assert.equal(restarted.canLinkGoogle(header), false);
+  assert.equal(adminSessions('rotated', '').verify(header), false);
+  assert.equal(adminSessions('', '').verify('Bearer ' + adminSessions('', '').issue().token), false);
+});

@@ -536,6 +536,7 @@ async function startServer() {
     next();
   });
   app.get('/api/admin/status', (req, res) => {
+    res.vary('Authorization');
     res.json({
       instance,
       mode: getAuthMode(),
