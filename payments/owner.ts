@@ -1,21 +1,45 @@
 import { randomBytes, createHash } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
-import { bot, hookSecret, hookUrl, telegram, updates } from './telegram.js';
+import { bot, hookSecret, hookUrl, telegram, updates, site, TelegramError } from './telegram.js';
 
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export const ownerDoc = (db: Firestore) => db.doc('francolliPayments/owner');
 
-export async function connect(db: Firestore, token: string) {
-  const ref = ownerDoc(db);
-  const [current, account, hook] = await Promise.all([
-    ref.get(), telegram(token, 'getMe'), telegram(token, 'getWebhookInfo'),
+async function installWebhook(token: string) {
+  const [account, hook] = await Promise.all([
+    telegram(token, 'getMe'), telegram(token, 'getWebhookInfo'),
   ]);
-  if (account.username?.toLowerCase() !== bot) return { error: 'wrong_bot' };
+  if (account?.username?.toLowerCase() !== bot) return { error: 'wrong_bot' };
+  if (typeof hook?.url !== 'string') return { error: 'telegram_hook' };
   if (hook.url && hook.url !== hookUrl) return { error: 'existing_hook' };
-  await telegram(token, 'setMySettings', { can_communicate_with_bots: true, can_connect_to_business: true });
-  await telegram(token, 'setWebhook', {
+  // InfoPul already has chat access in Telegram. Register only the site's
+  // authenticated webhook, without changing the bot's business permissions.
+  const installed = await telegram(token, 'setWebhook', {
     url: hookUrl, secret_token: hookSecret(token), allowed_updates: updates,
   });
+  return installed === true ? {ok:true} : {error:'telegram_hook'};
+}
+
+// Register only on the shop's production deployment. Never create an owner
+// or issue a pairing link at build time. Keep cash checkout deployable.
+export async function registerInfoPul(env: NodeJS.ProcessEnv) {
+  const token = env.INFOPUL_BOT_TOKEN?.trim();
+  if (env.VERCEL !== '1' || env.VERCEL_ENV !== 'production' ||
+      env.VERCEL_PROJECT_PRODUCTION_URL !== new URL(site).host || !token) return 'skipped';
+  try {
+    const result = await installWebhook(token);
+    return result.error || 'registered';
+  } catch (error) {
+    // Telegram request URLs contain credentials.
+    return error instanceof TelegramError ? error.reason : 'unavailable';
+  }
+}
+
+export async function connect(db: Firestore, token: string) {
+  const ref = ownerDoc(db);
+  const current = await ref.get();
+  const hook = await installWebhook(token);
+  if (hook.error) return {error: hook.error};
   if (current.get('owner')) {
     await ref.update({ connected: digest(token) });
     return { linked: true };
@@ -47,7 +71,7 @@ export async function pair(db: Firestore, token: string, message: any) {
     return true;
   });
   await telegram(token, 'sendMessage', {
-    chat_id: id, text: linked ? 'Francolli do‘koni ulandi. Telegram sozlamalaridan faqat @HUMOcardbot chatiga ruxsat bering.'
+    chat_id: id, text: linked ? 'InfoPul Francolli saytiga ulandi. Saytdagi «Do‘kon sozlamalari»ga qayting va karta oxirini tekshiring.'
       : 'Havola eskirgan yoki allaqachon ishlatilgan.',
   });
   return true;

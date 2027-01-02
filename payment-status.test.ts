@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import handler from './api/payments.ts';
 import { getAdminDb } from './src/firebase-admin.ts';
 import { ownerDoc, digest } from './payments/owner.ts';
-import { site, hookUrl } from './payments/telegram.ts';
+import { site, hookSecret, hookUrl } from './payments/telegram.ts';
 
 test('only authenticated admins can read the saved Telegram state during API failures', {
   skip: process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8099',
@@ -29,6 +29,7 @@ test('only authenticated admins can read the saved Telegram state during API fai
     if (url === 'https://francolli.onrender.com/api/admin/status') {
       return Response.json({authenticated: new Headers(opts?.headers).get('authorization') === 'Bearer admin', mode:'env'});
     }
+    if (String(url).endsWith('/getMe')) return Response.json({ok:true,result:{username:'infopul_bot'}});
     assert.ok(String(url).endsWith('/getWebhookInfo'));
     telegramCalls++;
     if (!result) throw new Error('private failure');
@@ -55,25 +56,44 @@ test('only authenticated admins can read the saved Telegram state during API fai
   result = {url:hookUrl};
   assert.deepEqual(await send('status'), {code:200,body:snapshot});
   assert.equal(telegramCalls,3);
-  assert.deepEqual(await send('available', true, ''), {code:200,body:{available:false}});
+  assert.deepEqual(await send('available', true, ''), {code:200,body:{available:false,infopul:true}});
   const save = (last4: unknown, auth='Bearer admin') => send('saveCard', false, auth, last4);
   assert.equal((await save('0123','')).code,403);
   assert.equal((await save('0123','Bearer expired')).code,403);
   for (const bad of [null,1234,'1','01234','x234','1234567890123456'])
     assert.equal((await save(bad)).code,400);
   assert.equal((await save('0123')).code,200);
+  result = {url:''};
+  assert.deepEqual(await send('create',false,''), {code:503,body:{error:'infopul_offline'}});
+  result = {url:hookUrl};
   assert.deepEqual(await send('status',true), {code:200,body:{...snapshot,last4:'0123',available:true}});
-  assert.deepEqual(await send('available',true,''), {code:200,body:{available:true}});
+  assert.deepEqual(await send('available',true,''), {code:200,body:{available:true,infopul:true}});
   await ownerDoc(db).update({seenBusiness:null});
-  assert.deepEqual(await send('available',true,''), {code:200,body:{available:false}});
+  assert.deepEqual(await send('available',true,''), {code:200,body:{available:true,infopul:true}});
+  await ownerDoc(db).update({business:null});
+  assert.deepEqual(await send('available',true,''), {code:200,body:{available:false,infopul:true}});
   assert.equal((await send('create',false,'')).code,503);
-  await ownerDoc(db).update({seenBusiness:'private'});
+  await ownerDoc(db).update({business:'private',seenBusiness:'private'});
   process.env.HUMO_LAST4='7890';
   assert.equal((await save('1234')).code,409);
   assert.deepEqual(await send('status',true), {code:200,body:{...snapshot,last4:'7890',available:true,cardLocked:true}});
   delete process.env.HUMO_LAST4;
   assert.equal((await save('')).code,200);
-  assert.deepEqual(await send('available',true,''), {code:200,body:{available:false}});
+  assert.deepEqual(await send('available',true,''), {code:200,body:{available:false,infopul:true}});
+  const webhook = async (secret?: string) => {
+    const req = {method:'POST', url:'/api/payments?telegram=1',
+      headers:{host:new URL(site).host,'content-type':'application/json','x-telegram-bot-api-secret-token':secret},
+      body:{business_connection:{id:'private', user:{id:77}, user_chat_id:77, date:22, is_enabled:false}},
+    } as unknown as IncomingMessage;
+    const res = {setHeader(){}, end(){}} as unknown as ServerResponse;
+    await handler(req,res);
+    return res.statusCode;
+  };
+  assert.equal(await webhook(),403);
+  assert.equal(await webhook(hookSecret('other')),403);
+  assert.equal((await ownerDoc(db).get()).get('business'),'private');
+  assert.equal(await webhook(hookSecret(token)),200);
+  assert.equal((await ownerDoc(db).get()).get('business'),null);
   await ownerDoc(db).update({connected:digest('old')});
   assert.equal((await save('4321')).code,409);
 });

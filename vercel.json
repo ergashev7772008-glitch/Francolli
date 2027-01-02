@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build && node --import tsx scripts/connect-infopul.ts",
   "headers": [
     {
       "source": "/",

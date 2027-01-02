@@ -274,7 +274,14 @@ export function CartCheckoutDrawer({
       setDeliveryLat(undefined);
       setDeliveryLng(undefined);
       onClearCart();
-    } catch {
+    } catch (error) {
+      if (paymentMethod === 'card' && error instanceof Error && ['infopul_offline','setup'].includes(error.message)) {
+        setReceiptAvailable(false);
+        setFormError(lang === 'ru'
+          ? 'Проверка оплаты недоступна. Не переводите деньги. Нажмите «Проверить ещё раз».'
+          : 'To‘lovni tekshirish imkoni yo‘q. Pul o‘tkazmang. «Qayta tekshirish»ni bosing.');
+        return;
+      }
       setFormError(lang === 'ru'
         ? 'Нет ответа от магазина. Уточните статус заказа у оператора.'
         : 'Do‘kondan javob kelmadi. Buyurtma holatini operator bilan tekshiring.');
@@ -598,6 +605,7 @@ export function CartCheckoutDrawer({
                         aria-pressed={paymentMethod === method}
                         disabled={submitting || (method === 'card' && cardDisabled)}
                         onClick={() => {
+                          setFormError(null);
                           setPaymentMethod(method);
                           if (method === 'card' && ticket) setShowTicket(true);
                         }}
@@ -619,12 +627,12 @@ export function CartCheckoutDrawer({
                         : !receiptAvailable
                           ? (lang === 'ru' ? 'Оплата картой временно недоступна.' : 'Karta orqali to‘lov vaqtincha ishlamayapti.')
                           : (lang === 'ru'
-                            ? 'При оплате картой отправьте чек через Telegram. Заказ примем после проверки чека и подтверждения зачисления на карту HUMO.'
-                            : 'Karta orqali to‘lasangiz, chekni Telegram orqali yuboring. Chek tekshirilib, HUMO kartaga pul tushgani tasdiqlangach, buyurtmangiz qabul qilinadi.')}
+                            ? 'Отправьте чек в @infopul_bot. Заказ подтвердится автоматически, когда данные чека совпадут с зачислением HUMO.'
+                            : 'Chekni Telegram’da @infopul_bot ga yuboring. Chek va HUMO kirimi mos kelsa, buyurtma avtomatik tasdiqlanadi.')}
                   </p>
                   {!ticket && receiptAvailable === false && (
                     <button type="button" className="min-h-10 text-sm underline"
-                      onClick={() => setPaymentCheck(n => n + 1)}>
+                      onClick={() => {setFormError(null); setPaymentCheck(n => n + 1);}}>
                       {lang === 'ru' ? 'Проверить ещё раз' : 'Qayta tekshirish'}
                     </button>
                   )}
