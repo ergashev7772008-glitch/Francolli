@@ -25,13 +25,22 @@ export function parseEvidence(text: string, source: 'credit' | 'receipt'): Evide
   const body = text.normalize('NFKC').toUpperCase().replace(/\r/g, '').replace(/[’‘`ʻʼ]/g, "'");
   if (!body || body.length > 5000 ||
       /OTP|PAROL|SMS KODI|ПАРОЛ|КОД ПОДТВЕРЖД|РАСХОД|СПИСАН|ОТМЕН|ВОЗВРАТ|ОТКЛОН|НЕ УСПЕШ|ЧИҚИМ|CHIQIM|BEKOR|QAYTAR|FAILED|DEBIT|REFUND|PENDING|REVERS|[-−➖]\s*\d[\d ,.]*\s*(UZS|СУМ|SO'?M|СЎМ)/.test(body)) return null;
+  // HUMOCARD top-ups have two monetary lines. Only the signed line after
+  // the heading is the transfer; the wallet line is the remaining balance.
+  const lines = body.trim().split('\n').map(line => line.trim()).filter(Boolean);
+  const topUp = source === 'credit' && /^(?:🎉\uFE0F?\s*)?TO'LDIRISH$/u.test(lines[0]);
   const amounts: number[] = [], cards: string[] = [], rrns: string[] = [];
   const refs = body.match(/\bFRC-[A-F0-9]{12}\b/g) || [];
   const credit = /^(?:KIRIM|TUSHUM|KARTA TO'LDIRILDI|ЗАЧИСЛЕНИЕ|ПОПОЛНЕНИЕ|ПОСТУПЛЕНИЕ|КИРИМ|CREDIT)\s*[:=]?\s*/;
   const amount = /^(?:SUMMA|MIQDOR|TO'LOV SUMMASI|SUMMASI|AMOUNT|СУММА(?: ПЕРЕВОДА)?|ИТОГО)\s*[:=]?\s*/;
   let heading = false;
-  for (const raw of body.trim().split('\n')) {
-    const line = raw.trim().replace(/^[💳💰✅🟢📥📩💵🗓📅🕐-🕧⏰🕰\uFE0F\s]+/u,'').replace(/^➕\s*/, '+');
+  if (topUp) {
+    lines.shift();
+    if (!/^(?:➕\uFE0F?|\+)\s*\d/u.test(lines[0] || '')) return null;
+  }
+  for (const raw of lines) {
+    if (topUp && /^(?:💰|📍)/u.test(raw)) continue;
+    const line = raw.replace(/^[💳💰✅🟢📥📩💵🗓📅🕐-🕧⏰🕰\uFE0F\s]+/u,'').replace(/^➕\uFE0F?\s*/u, '+');
     if (!line) continue;
     const income = source === 'credit' && credit.test(line);
     if (income && !line.replace(credit, '')) {
@@ -42,12 +51,14 @@ export function parseEvidence(text: string, source: 'credit' | 'receipt'): Evide
     const value = line.replace(income ? credit : amount, '');
     const signed = source === 'credit' && value.startsWith('+');
     if (income || signed || (heading && /^\d/.test(line) && !amounts.length && /(?:UZS|SO'?M|СУМ|СЎМ)\.?$/.test(line)) || (amount.test(line) && (heading || source === 'receipt'))) {
-      const match = /^\+?\s*(\d{1,3}(?:[ ,]\d{3})+|\d{1,9})(?:[.,]00)?\s*(?:UZS|SO'?M|СУМ|СЎМ)\.?$/.exec(value);
+      // Convert 75.000,00 to 75000,00 without rounding fractional so‘m.
+      const normalized = value.replace(/^(\+?\s*\d{1,3}(?:\.\d{3})+)(?=,00\s*(?:UZS|SO'?M|СУМ|СЎМ))/, n => n.replace(/\./g, ''));
+      const match = /^\+?\s*(\d{1,3}(?:[ ,]\d{3})+|\d{1,9})(?:[.,]00)?\s*(?:UZS|SO'?M|СУМ|СЎМ)\.?$/.exec(normalized);
       if (!match) return null;
       amounts.push(Number(match[1].replace(/[ ,]/g,'')));
       continue;
     }
-    const card = /^(?:KARTA|HUMO|КАРТА|КАРТА ПОЛУЧАТЕЛЯ|ПОЛУЧАТЕЛЬ|QABUL QILUVCHI|RECEIVER|RECIPIENT)\s*[:=]?\s*(?:HUMO\s*)?(?:\d{4}\s*[*X• ]{1,20}|[*X• ]{0,20})(\d{4})$/.exec(line)
+    const card = /^(?:KARTA|HUMO(?:CARD)?|КАРТА|КАРТА ПОЛУЧАТЕЛЯ|ПОЛУЧАТЕЛЬ|QABUL QILUVCHI|RECEIVER|RECIPIENT)\s*[:=]?\s*(?:HUMO\s*)?(?:\d{4}\s*[*X• ]{1,20}|[*X• ]{0,20})(\d{4})$/.exec(line)
       || /^[*X•]{1,12}\s*(\d{4})$/.exec(line)
       || /^💳\uFE0F?\s*(\d{4})$/u.exec(raw.trim());
     if (card) cards.push(card[1]);

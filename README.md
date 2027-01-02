@@ -66,14 +66,18 @@ Google hisobiga kirishni yo‘qotsangiz, Firebase Console ichida faqat `francoll
 6. Xaridor savatdan «Karta orqali to‘lov» usulini tanlaydi. HUMO tekshiruvi ulanmagan bo‘lsa, bu usul vaqtincha ishlamaydi. `/api/orders` va Firestore’dagi `orders` faqat naqd buyurtmalar uchun. Rekvizitlarni operator beradi. O‘tkazma izohiga kod yozish shart emas. Bot havolasi birinchi ochgan shaxsiy hisobga bog‘lanadi. Chekni Telegram rasmi qilib yuborish kerak. Muddati 24 soat. Bir buyurtmaga 5 ta rasm, bir hisobga soatiga 12 ta tekshiruv.
 7. Tesseract serverda rasmni o‘qiydi. Telegramdagi rasm Telegram saqlash qoidalariga bo‘ysunadi. Sayt surat, karta to‘liq raqami va HUMO xabar matnini saqlamaydi. Firestore’da buyurtma, bog‘langan Telegram ID va takrorlanishni aniqlash uchun sana, daqiqa, summa va karta oxiridan tuzilgan kalit, mavjud bo‘lsa RRN hamda rasm identifikatorining xeshlari saqlanadi. Havola muddati tugashi buyurtma bazadan o‘chirilganini bildirmaydi.
 
-HUMO kirim xabari uchun sinov namunasi (haqiqiy xabar formati hali tasdiqlanmagan)
+HUMOCARD kirim xabari namunasi (raqamlar o‘zgartirilgan)
 
 ```
-Kirim: +275 000.00 UZS
-Karta: ****1234
-Sana: 20.12.2026
-Vaqt: 14:25
+🎉 To'ldirish
+➕ 75.000,00 UZS
+📍 PAYNET P2P HUM2HUM>T
+💳 HUMOCARD *0123
+🕓 10:20 20.12.2026
+💰 125.000,00 UZS
 ```
+
+«To‘ldirish» xabarida faqat ➕ satridagi summa olinadi. 💰 satridagi balans hisobga olinmaydi.
 
 Chekda ham summa, qabul qiluvchining karta oxiri, sana va vaqt bo‘lishi kerak. O‘zbekiston vaqti bo‘yicha bir xil daqiqa tekshiriladi. Kirim belgisi yoki musbat summa (+) zarur. Kod va RRN talab qilinmaydi. Bir nechta buyurtma mos kelsa, avtomatik tasdiqlash to‘xtaydi. Admin → Buyurtmalar → Yangilash orqali ko‘ring. Kuryerga avtomatik so‘rov yuborilmaydi. Format mos bo‘lmasa, takroriy to‘lov so‘ramang. Operator bankdagi harakatni tekshirishi kerak. Bu bankning rasmiy merchant API tasdig‘i o‘rnini bosmaydi.
 

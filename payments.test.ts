@@ -205,6 +205,24 @@ test('Business owner scope, customer binding, both arrival orders, single paymen
   assert.ok(!ready((await doc.get()).data(),token,'1234'));
 });
 
+test('HUMOCARD top-up uses the signed amount and never the wallet balance', () => {
+  const message = `🎉 To'ldirish
+➕ 75.000,00 UZS
+📍 PAYNET P2P HUM2HUM>T
+💳 HUMOCARD *0123
+🕓 10:20 20.12.2026
+💰 125.000,00 UZS`;
+  const expected = {amount:75000, last4:'0123', minute:Date.UTC(2026,11,20,5,20)/60000};
+  assert.deepEqual(parseEvidence(message, 'credit'), expected);
+  assert.deepEqual(parseEvidence(message.replace('125.000,00','125.000,77'), 'credit'), expected);
+  assert.equal(parseEvidence(message.replace('75.000','1.275.000'), 'credit')?.amount, 1275000);
+  assert.equal(parseEvidence(message,'receipt'),null);
+  for (const bad of [message.replace('➕','➖'),message.replace('➕',''),
+    message.replace('➕ 75.000,00 UZS\n',''),message.replace('75.000,00','75.000,01'),
+    message.replace('75.000,00','75.00,00'),message.replace('➕','💰'),message+'\n➕ 20.000,00 UZS'])
+    assert.equal(parseEvidence(bad,'credit'),null,bad);
+});
+
 test('code-free income and receipt use one Uzbekistan calendar minute', () => {
   const text = '📅 20.12.2026\n🕓 14:25:58\n💳 HUMO *1234\n+275 000.00 UZS';
   const parsed = {amount:275000, last4:'1234', minute:Date.UTC(2026,11,20,9,25)/60000};
@@ -255,7 +273,8 @@ test('code-free transfer requires a unique order, matching receipt and trusted c
   await ownerDoc(db).update({connected:digest(token), seenBusiness:'owner'});
   const [date,clock] = new Date((minute+300)*60000).toISOString().split('T');
   await bankMessage(db,token,{...reply, date:time, business_connection_id:'owner',
-    text: '+275 000 UZS\nHUMO *2222\n'+date+' '+clock.slice(0,5)});
+    text: "🎉 To'ldirish\n➕ 275.000,00 UZS\n📍 PAYNET P2P HUM2HUM>T\n💳 HUMOCARD *2222\n🕓 "+
+      clock.slice(0,5)+' '+date.split('-').reverse().join('.')+'\n💰 400.000,77 UZS'});
   assert.equal((await ownerDoc(db).get()).get('creditFormat'),'recognized');
   assert.equal(await state(second),'awaiting');
   assert.equal(await receipt(second,'2222',minute+1),'review');

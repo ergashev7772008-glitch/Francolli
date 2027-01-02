@@ -31,7 +31,7 @@ export async function bankMessage(db: Firestore, token: string, message: any) {
   if (data.seenBusiness !== key) await doc.update({seenBusiness: key, humoId: message.from.id});
   const fields = parseEvidence(message.text, 'credit');
   if (!fields) {
-    if (/KIRIM|TUSHUM|ЗАЧИСЛЕНИЕ|ПОПОЛНЕНИЕ|КИРИМ|CREDIT/i.test(message.text))
+    if (/KIRIM|TUSHUM|TO[’‘ʻʼ'`]LDIRISH|ЗАЧИСЛЕНИЕ|ПОПОЛНЕНИЕ|КИРИМ|CREDIT/i.test(message.text))
       await doc.update({creditFormat: 'unrecognized'});
     return;
   }
