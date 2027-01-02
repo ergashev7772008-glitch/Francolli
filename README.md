@@ -39,6 +39,12 @@ Use **Project → Settings → Environment Variables** with the Production scope
 
 Run `npm run lint`, `node --import tsx --test departments.test.ts fitRouter.test.ts rack.test.ts` and `npm run build`. The serverless cloud endpoint is intended for Vercel. The 3D rack works independently in local development.
 
+### Admin panelga qayta kirish
+
+Render’da `ADMIN_PASSCODE` o‘rnatilgan bo‘lsa, shaxsiy telefonda `/#admin` sahifasida «Bu qurilmada 30 kun eslab qolish»ni belgilang. Odatda belgi o‘chiq. «Do‘kon oynasiga qaytish» kirishni saqlaydi. «Chiqish» shu brauzerdagi kirish cookie-faylini o‘chiradi. Umumiy qurilmalarda bu imkoniyatni yoqmang.
+
+Brauzer parolni sayt xotirasiga saqlamaydi. Server 30 kunlik `HttpOnly`, `Secure`, `SameSite=Strict` cookie-faylini faqat `/api/admin/session` uchun beradi. U HTTPS orqali ishlaydi. Vaqtinchalik API tokeni sahifa xotirasida ko‘pi bilan 12 soat turadi. Telefon yo‘qolsa, Render’da `ADMIN_PASSCODE` ni yangilang va xizmatni qayta ishga tushiring. Avvalgi qurilmalardagi kirishlar bekor bo‘ladi.
+
 ### HUMO cheki va @infopul_bot
 
 1. Render → francolli → Environment bo‘limida uzun noyob `ADMIN_PASSCODE` o‘rnating. Saytda birinchi tashrifchi yaratgan parol to‘lov sozlamalarini boshqara olmaydi.

@@ -140,6 +140,9 @@ export function AdminPanel({
   const [authMode, setAuthMode] = useState<'loading' | 'claim' | 'login'>(
     'loading'
   );
+  const [expiresInMs, setExpiresInMs] = useState(0);
+  const [remember, setRemember] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [envLogin, setEnvLogin] = useState(false);
   const [instance, setInstance] = useState('');
   const [suggestion, setSuggestion] = useState('');
@@ -189,27 +192,82 @@ export function AdminPanel({
     }, 3200);
   }, []);
 
-  const checkStatus = useCallback(async (activeToken: string | null) => {
-    try {
-      const res = await fetch('/api/admin/status', {
-        cache: 'no-store',
-        headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
-      });
-      const data = (await res.json()) as {
-        mode: 'env' | 'claimed' | 'claim';
-        authenticated: boolean;
-        instance?: string;
-      };
-      if (data.authenticated && activeToken) {
-        return;
-      }
-      setInstance(data.instance || '');
-      setEnvLogin(data.mode === 'env');
-      setAuthMode(data.mode === 'claim' ? 'claim' : 'login');
-    } catch {
-      setAuthMode('login');
-    }
+  const clearPanel = useCallback(() => {
+    setToken(null);
+    setExpiresInMs(0);
+    setOrders([]);
+    setActiveTab('orders');
+    setStatusBanner(null);
+    setRemember(false);
+    setAuthMode('login');
+    setEditingProduct(null);
+    setPhoto(null);
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('francolli-admin') : null;
+    if (channel) channel.onmessage = event => {
+      if (event.data === 'logout') {
+        controller.abort();
+        clearPanel();
+      }
+    };
+    async function restore() {
+      try {
+        const response = await fetch('/api/admin/session', {
+          method: 'POST', headers: {'X-Francolli-Session': '1'},
+          cache: 'no-store', signal: controller.signal,
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        setInstance(data.instance || '');
+        setEnvLogin(data.mode === 'env');
+        setAuthMode(data.mode === 'claim' ? 'claim' : 'login');
+        if (data.token) {
+          setExpiresInMs(data.expiresInMs);
+          setToken(data.token);
+        }
+      } catch {
+        if (!controller.signal.aborted) setAuthMode('login');
+      }
+    }
+    if (authMode === 'loading') void restore();
+    return () => { controller.abort(); channel?.close(); };
+  }, [clearPanel, authMode]);
+
+  // A tab left open overnight should also use the remembered device.
+  useEffect(() => {
+    if (!token || !expiresInMs) return;
+    const timeout = window.setTimeout(() => {
+      clearPanel();
+      setAuthMode('loading');
+    }, Math.min(12 * 60 * 60 * 1000, Math.max(1000, expiresInMs)));
+    return () => window.clearTimeout(timeout);
+  }, [clearPanel, token, expiresInMs]);
+
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      const response = await fetch('/api/admin/session', {
+        method: 'DELETE', headers: {'X-Francolli-Session': '1'},
+        cache: 'no-store', signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) throw new Error();
+      clearPanel();
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel('francolli-admin');
+        channel.postMessage('logout');
+        channel.close();
+      }
+    } catch {
+      notify(lang === 'ru' ? 'Не удалось выйти. Проверьте соединение и повторите.'
+        : 'Chiqib bo‘lmadi. Internetni tekshiring va qayta urinib ko‘ring.');
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   const loadDashboard = useCallback(
     async (activeToken: string, manual = false) => {
@@ -220,8 +278,8 @@ export function AdminPanel({
           headers: { Authorization: `Bearer ${activeToken}` },
         });
         if (res.status === 401) {
-          setToken(null);
-          setAuthMode('login');
+          clearPanel();
+          if (manual) setAuthMode('loading');
           return;
         }
         if (!res.ok) throw new Error();
@@ -243,12 +301,8 @@ export function AdminPanel({
         setRefreshing(false);
       }
     },
-    [onStoreUpdate, lang, notify]
+    [onStoreUpdate, lang, notify, clearPanel]
   );
-
-  useEffect(() => {
-    void checkStatus(token);
-  }, [checkStatus, token]);
 
   useEffect(() => {
     if (token) {
@@ -268,10 +322,11 @@ export function AdminPanel({
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode }),
+        body: JSON.stringify({ passcode, remember: envLogin && remember }),
       });
       const data = (await res.json()) as {
         token?: string;
+        expiresInMs?: number;
         error?: string;
         retryAfter?: number;
         mode?: string;
@@ -299,6 +354,7 @@ export function AdminPanel({
         return;
       }
       setSuggestion('');
+      setExpiresInMs(data.expiresInMs || 0);
       setToken(data.token);
       setShowPasscode(false);
     } catch {
@@ -525,6 +581,12 @@ export function AdminPanel({
           cancelled: 'Bekor qilindi',
         };
 
+  if (!token && authMode === 'loading') {
+    return <p role="status" className="mx-auto max-w-md px-4 py-16 text-center text-sm text-stone-600">
+      {lang === 'ru' ? 'Проверяем вход…' : 'Kirish tekshirilmoqda…'}
+    </p>;
+  }
+
   if (!token) {
     return (
       <section className="mx-auto max-w-md px-4 py-16">
@@ -563,6 +625,8 @@ export function AdminPanel({
           </div>
 
           <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
+            <input type="text" autoComplete="username" name="username" value="admin" readOnly
+              aria-hidden="true" tabIndex={-1} className="sr-only" />
             <div>
               <label htmlFor="admin-passcode" className="block text-xs font-medium text-stone-700">
                 {lang === 'ru' ? 'Код доступа' : 'Admin kodi'}
@@ -583,7 +647,7 @@ export function AdminPanel({
                   spellCheck={false}
                   autoFocus={!suggestion}
                   placeholder="••••••••"
-                  className="h-11 w-full border border-stone-300 px-3 pr-11 font-mono text-sm text-stone-950 outline-none focus:border-stone-950"
+                  className="h-11 w-full border border-stone-300 px-3 pr-11 font-mono text-base text-stone-950 outline-none focus:border-stone-950"
                 />
                 <button
                   type="button"
@@ -608,6 +672,20 @@ export function AdminPanel({
               </div>
             </div>
 
+            {envLogin && (
+              <label className="flex min-h-11 cursor-pointer items-start gap-3">
+                <input type="checkbox" name="remember" checked={remember} disabled={authSubmitting}
+                  onChange={e => setRemember(e.target.checked)}
+                  className="mt-0.5 size-5 shrink-0 accent-[#D9480F]" />
+                <span className="text-sm font-medium leading-6 text-stone-900">
+                  {lang === 'ru' ? 'Запомнить меня на 30 дней' : 'Bu qurilmada 30 kun eslab qolish'}
+                  <span className="mt-0.5 block text-xs font-normal leading-5 text-stone-600">
+                    {lang === 'ru' ? 'Только на личном устройстве. «Выйти» отменит быстрый вход.'
+                      : 'Faqat shaxsiy qurilmangizda yoqing. «Chiqish»ni bossangiz, kod yana so‘raladi.'}
+                  </span>
+                </span>
+              </label>
+            )}
             {suggestion && <AdminRecovery lang={lang} instance={instance} password={suggestion}
               onCancel={() => {setShowPasscode(false); setAuthError(null); setSuggestion('');}} />}
             {authError && (
@@ -621,7 +699,7 @@ export function AdminPanel({
 
             <button
               type="submit"
-              disabled={authSubmitting || authMode === 'loading'}
+              disabled={authSubmitting}
               className="flex h-11 w-full items-center justify-center bg-[#D9480F] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#B83B0A] disabled:opacity-60"
             >
               {authMode === 'claim'
@@ -698,11 +776,12 @@ export function AdminPanel({
             </button>
             <button
               type="button"
-              onClick={() => setToken(null)}
+              disabled={signingOut}
+              onClick={() => void signOut()}
               className="inline-flex h-10 items-center gap-1.5 border border-stone-200 bg-white px-3.5 text-xs font-medium text-stone-700 hover:border-[#D9480F] hover:text-[#D9480F]"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>{lang === 'ru' ? 'Выйти' : 'Chiqish'}</span>
+              <span>{signingOut ? (lang === 'ru' ? 'Выходим…' : 'Chiqilmoqda…') : (lang === 'ru' ? 'Выйти' : 'Chiqish')}</span>
             </button>
           </div>
         </div>

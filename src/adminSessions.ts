@@ -1,0 +1,74 @@
+import crypto from 'node:crypto';
+import type { Response } from 'express';
+
+const hour = 60 * 60 * 1000;
+const rememberFor = 30 * 24 * hour;
+const cookieName = '__Secure-francolli-device';
+const options = {
+  path: '/api/admin/session',
+  secure: true,
+  httpOnly: true,
+  sameSite: 'strict',
+} as const;
+
+// Access tokens stay in memory. Only the session endpoint receives the
+// longer-lived cookie, and it cannot be used as an Authorization header.
+function tokens(key: Buffer, role: 'admin' | 'device', lifetime: number) {
+  const sign = (body: string) => crypto.createHmac('sha256', key).update(body).digest('base64url');
+  return {
+    issue(until: number = Infinity) {
+      const now = Date.now();
+      const expiresAt = Math.min(now + lifetime, until);
+      const body = Buffer.from(JSON.stringify({
+        role, exp: expiresAt, id: crypto.randomUUID(),
+      })).toString('base64url');
+      return {token: body + '.' + sign(body), expiresAt, expiresInMs: expiresAt - now};
+    },
+    expiry(value?: string) {
+      if (!value || value.length > 512) return 0;
+      const [body, signature, ...rest] = value.split('.');
+      if (!body || !signature || rest.length) return 0;
+      const received = Buffer.from(signature);
+      const expected = Buffer.from(sign(body));
+      if (received.length !== expected.length || !crypto.timingSafeEqual(received, expected)) return 0;
+      try {
+        const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+        return data.role === role && Number.isSafeInteger(data.exp) && data.exp > Date.now() ? data.exp : 0;
+      } catch {
+        return 0;
+      }
+    },
+  };
+}
+
+export function adminSessions(passcode: string, secret: string) {
+  // Render may restart between visits. Bind remembered devices to the current
+  // operator-configured passcode and optional secret, never a public default.
+  const deviceKey = passcode ? crypto.scryptSync(passcode, 'francolli:device:v1:' + secret, 32) : null;
+  const devices = deviceKey && tokens(deviceKey, 'device', rememberFor);
+  const accessKey = secret
+    ? crypto.createHmac('sha256', secret).update('francolli:admin:v1:' + passcode).digest()
+    : crypto.randomBytes(32);
+  const access = tokens(accessKey, 'admin', 12 * hour);
+
+  return {
+    issue: access.issue,
+    verify(header?: string) {
+      return !!header?.startsWith('Bearer ') && !!access.expiry(header.slice(7).trim());
+    },
+    remember(res: Response, enabled: boolean) {
+      if (enabled && devices) {
+        res.cookie(cookieName, devices.issue().token, {...options, maxAge: rememberFor});
+      } else {
+        res.clearCookie(cookieName, options);
+      }
+    },
+    resume(cookie?: string) {
+      const prefix = cookieName + '=';
+      const value = cookie?.split(';').map(s => s.trim()).find(s => s.startsWith(prefix));
+      const until = devices?.expiry(value?.slice(prefix.length));
+      // A visit never pushes the original 30-day deadline forward.
+      return until ? access.issue(until) : null;
+    },
+  };
+}

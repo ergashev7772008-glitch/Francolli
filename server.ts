@@ -1,3 +1,4 @@
+import { adminSessions } from './src/adminSessions.ts';
 import { quote } from './payments/quote.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -46,9 +47,7 @@ interface AdminAuthRecord {
   claimedAt: string;
 }
 
-const SESSION_SECRET =
-  (process.env.ADMIN_SESSION_SECRET || '').trim() ||
-  crypto.randomBytes(32).toString('hex');
+const sessions = adminSessions(getEnvPasscode(), process.env.ADMIN_SESSION_SECRET?.trim() || '');
 
 const VALID_CATEGORIES = ['clothing', 'footwear', 'accessories'] as const;
 const VALID_ORDER_STATUSES: OrderStatus[] = [
@@ -148,50 +147,6 @@ function getAuthMode(): 'env' | 'claimed' | 'claim' {
   return 'claim';
 }
 
-function signAdminToken(): { token: string; expiresAt: number } {
-  const expiresAt = Date.now() + 12 * 60 * 60 * 1000;
-  const payload = Buffer.from(
-    JSON.stringify({ role: 'admin', exp: expiresAt })
-  ).toString('base64url');
-  const sig = crypto
-    .createHmac('sha256', SESSION_SECRET)
-    .update(payload)
-    .digest('base64url');
-  return { token: `${payload}.${sig}`, expiresAt };
-}
-
-function verifyAdminToken(authHeader?: string): boolean {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
-  const token = authHeader.slice(7).trim();
-  const dotIdx = token.indexOf('.');
-  if (dotIdx <= 0) return false;
-  const payload = token.slice(0, dotIdx);
-  const sig = token.slice(dotIdx + 1);
-
-  const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
-    .update(payload)
-    .digest('base64url');
-
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expBuf.length) return false;
-  if (!crypto.timingSafeEqual(sigBuf, expBuf)) return false;
-
-  try {
-    const decoded = JSON.parse(
-      Buffer.from(payload, 'base64url').toString('utf8')
-    ) as { role?: string; exp?: number };
-    return (
-      decoded.role === 'admin' &&
-      typeof decoded.exp === 'number' &&
-      decoded.exp > Date.now()
-    );
-  } catch {
-    return false;
-  }
-}
-
 // Compare the complete submitted value. The JSON parser already limits the request size.
 function adminPasscode(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -250,7 +205,7 @@ function requireAdminAuth(
   res: express.Response,
   next: express.NextFunction
 ): void {
-  if (!verifyAdminToken(req.headers.authorization)) {
+  if (!sessions.verify(req.headers.authorization)) {
     res.status(401).json({ error: 'Unauthorized' });
     return;
   }
@@ -582,8 +537,27 @@ async function startServer() {
     res.json({
       instance,
       mode: getAuthMode(),
-      authenticated: verifyAdminToken(req.headers.authorization),
+      authenticated: sessions.verify(req.headers.authorization),
     });
+  });
+
+  // Cross-origin forms cannot provide this header. Never issue access tokens
+  // on GET /status, which is also used for server-to-server authorization.
+  app.use('/api/admin/session', (req, res, next) => {
+    if (req.get('X-Francolli-Session') !== '1') {
+      res.sendStatus(403);
+      return;
+    }
+    next();
+  });
+  app.post('/api/admin/session', (req, res) => {
+    const mode = getAuthMode();
+    const restored = mode === 'env' ? sessions.resume(req.headers.cookie) : null;
+    res.json({instance, mode, ...restored});
+  });
+  app.delete('/api/admin/session', (_req, res) => {
+    sessions.remember(res, false);
+    res.status(204).end();
   });
 
   app.post('/api/admin/claim', (req, res) => {
@@ -604,7 +578,7 @@ async function startServer() {
       claimedAt: new Date().toISOString(),
     };
     writeJsonFile(ADMIN_AUTH_FILE, authRecord);
-    const session = signAdminToken();
+    const session = sessions.issue();
     res.json({ ok: true, ...session });
   });
 
@@ -640,7 +614,8 @@ async function startServer() {
     }
 
     loginFailures.delete(ip);
-    const session = signAdminToken();
+    sessions.remember(res, req.body?.remember === true && getAuthMode() === 'env');
+    const session = sessions.issue();
     res.json({ ok: true, ...session });
   });
 
