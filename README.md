@@ -63,19 +63,23 @@ Google hisobiga kirishni yo‘qotsangiz, Firebase Console ichida faqat `francoll
 3. https://francolli.vercel.app/#admin → Do‘kon sozlamalari → Botni ulash. Eski ulanish bo‘lsa ham qayta bosing. Server @infopul_bot nomini tekshiradi va Secretary Mode hamda business_connection va business_message uchun webhook o‘rnatadi. Begona webhook almashtirilmaydi. Bir martalik shaxsiy havolani 5 daqiqa ichida ochib, HUMO xabarlari keladigan hisobda Start bosing.
 4. iPhone’da Telegram → Настройки → Изм. → Автоматизация чатов → Только выбранные чаты orqali @infopul_bot ga faqat @HUMOcardbot shaxsiy chatini tanlang. Boshqa chatlarga, xabar yozishga, o‘chirishga, profil yoki balansni boshqarishga ruxsat kerak emas. Agar HUMO chatini tanlab bo‘lmasa, barcha chatlarga ruxsat bermang. HUMO chatida yangi javob olgach, saytdan Holatni tekshirish ni bosing. Tekshiruv Telegram webhook sozlamalari va hisobga kelgan yangi HUMO xabariga tayanadi. HUMO botiga buyruq yubormaydi.
 5. Faqat o‘z hisobingizdagi haqiqiy kirim formati mosligini tekshirgach Vercel’da `HUMO_LAST4` ga pul keladigan kartaning oxirgi 4 raqamini kiriting va qayta joylang. Yangi chek buyurtmalarini o‘chirish uchun shu o‘zgaruvchini olib tashlab qayta joylang.
-6. Xaridor savatdan HUMO usulini tanlaydi. Rekvizitlarni operator beradi. Har bir o‘tkazma izohiga sayt bergan FRC- bilan boshlanuvchi kod yoziladi. Bot havolasi birinchi ochgan shaxsiy hisobga bog‘lanadi. Chekni Telegram rasmi qilib yuborish kerak. Muddati 24 soat. Bir buyurtmaga 5 ta rasm, bir hisobga soatiga 12 ta tekshiruv.
-7. Tesseract serverda rasmni o‘qiydi. Telegramdagi rasm Telegram saqlash qoidalariga bo‘ysunadi. Sayt surat, karta to‘liq raqami va HUMO xabar matnini saqlamaydi. Firestore’da buyurtma, bog‘langan Telegram ID va takrorlanishni aniqlash uchun RRN va rasm identifikatorining xeshlari saqlanadi. Havola muddati tugashi buyurtma bazadan o‘chirilganini bildirmaydi.
+6. Xaridor savatdan «Karta orqali to‘lov» usulini tanlaydi. HUMO tekshiruvi ulanmagan bo‘lsa, bu usul vaqtincha ishlamaydi. `/api/orders` va Firestore’dagi `orders` faqat naqd buyurtmalar uchun. Rekvizitlarni operator beradi. O‘tkazma izohiga kod yozish shart emas. Bot havolasi birinchi ochgan shaxsiy hisobga bog‘lanadi. Chekni Telegram rasmi qilib yuborish kerak. Muddati 24 soat. Bir buyurtmaga 5 ta rasm, bir hisobga soatiga 12 ta tekshiruv.
+7. Tesseract serverda rasmni o‘qiydi. Telegramdagi rasm Telegram saqlash qoidalariga bo‘ysunadi. Sayt surat, karta to‘liq raqami va HUMO xabar matnini saqlamaydi. Firestore’da buyurtma, bog‘langan Telegram ID va takrorlanishni aniqlash uchun sana, daqiqa, summa va karta oxiridan tuzilgan kalit, mavjud bo‘lsa RRN hamda rasm identifikatorining xeshlari saqlanadi. Havola muddati tugashi buyurtma bazadan o‘chirilganini bildirmaydi.
 
-Sinov formati quyidagicha. Bu HUMO xabarining tasdiqlangan namunasi emas. Kirimning birinchi satrida aniq summa, keyingi satrlarda karta oxiri, RRN va izoh zarur.
+HUMOCARD kirim xabari namunasi (raqamlar o‘zgartirilgan)
 
 ```
-Kirim: +275 000.00 UZS
-Karta: ****1234
-RRN: 123456789012
-Izoh: FRC-ABCDEF123456
+🎉 To'ldirish
+➕ 75.000,00 UZS
+📍 PAYNET P2P HUM2HUM>T
+💳 HUMOCARD *0123
+🕓 10:20 20.12.2026
+💰 125.000,00 UZS
 ```
 
-Chekda summa, qabul qiluvchining karta oxiri va 12 xonali RRN bo‘lishi kerak. Saytdagi summa va HUMO kirimi mos bo‘lsa, buyurtma bir marta tasdiqlanadi. Admin → Buyurtmalar → Yangilash orqali ko‘ring. Kuryerga avtomatik so‘rov yuborilmaydi. Format mos bo‘lmasa, takroriy to‘lov so‘ramang. Operator bankdagi harakatni tekshirishi kerak. Bu bankning rasmiy merchant API tasdig‘i o‘rnini bosmaydi.
+«To‘ldirish» xabarida faqat ➕ satridagi summa olinadi. 💰 satridagi balans hisobga olinmaydi.
+
+Chekda ham summa, qabul qiluvchining karta oxiri, sana va vaqt bo‘lishi kerak. O‘zbekiston vaqti bo‘yicha bir xil daqiqa tekshiriladi. Kirim belgisi yoki musbat summa (+) zarur. Kod va RRN talab qilinmaydi. Bir nechta buyurtma mos kelsa, avtomatik tasdiqlash to‘xtaydi. Admin → Buyurtmalar → Yangilash orqali ko‘ring. Kuryerga avtomatik so‘rov yuborilmaydi. Format mos bo‘lmasa, takroriy to‘lov so‘ramang. Operator bankdagi harakatni tekshirishi kerak. Bu bankning rasmiy merchant API tasdig‘i o‘rnini bosmaydi.
 
 [Telegram Secretary Mode](https://core.telegram.org/bots/features#business-bots) · [HUMO](https://humocard.uz/uz/contacts/)
 

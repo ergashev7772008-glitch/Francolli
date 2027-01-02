@@ -86,8 +86,8 @@ export function CartCheckoutDrawer({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [ticket, setTicket] = useState(restoreTicket);
   const [showTicket, setShowTicket] = useState(true);
-  const [receiptAvailable, setReceiptAvailable] = useState(false);
-  const [useReceipt, setUseReceipt] = useState(false);
+  const [receiptAvailable, setReceiptAvailable] = useState<boolean | null>(null);
+  const cardDisabled = !ticket && !receiptAvailable;
   const [settledTicket, setSettledTicket] = useState('');
   const finish = useCallback(() => {
     if (!ticket || settledTicket === ticket.orderNumber) return;
@@ -98,6 +98,7 @@ export function CartCheckoutDrawer({
   useEffect(() => {
     if (!isOpen || ticket) return;
     let active = true;
+    setReceiptAvailable(null);
     requestPayment({action:'available'}).then(data => {
       if (active) setReceiptAvailable(data.available === true);
     }).catch(() => { if (active) setReceiptAvailable(false); });
@@ -141,6 +142,12 @@ export function CartCheckoutDrawer({
     e.preventDefault();
     setFormError(null);
 
+    if (submitting) return;
+    if (paymentMethod === 'card' && ticket) {
+      setShowTicket(true);
+      return;
+    }
+
     if (items.length === 0) {
       setFormError(t.cart.errors.empty);
       return;
@@ -166,12 +173,10 @@ export function CartCheckoutDrawer({
     }
 
     setSubmitting(true);
-    const orderNumber = `FRC-${Date.now().toString().slice(-6)}`;
-    const orderRef = doc(collection(db, 'orders'));
 
     try {
-      if (useReceipt) {
-        if (ticket || !receiptAvailable) throw new Error('unavailable');
+      if (paymentMethod === 'card') {
+        if (cardDisabled) return;
         const data = await requestPayment({
           action:'create', customerName: cleanName, customerPhone: cleanPhone, city: cleanCity,
           address: cleanAddress, note: cleanNote, deliveryLat, deliveryLng, totalAmount,
@@ -183,6 +188,8 @@ export function CartCheckoutDrawer({
         setTicket(next);
         return;
       }
+      const orderNumber = `FRC-${Date.now().toString().slice(-6)}`;
+      const orderRef = doc(collection(db, 'orders'));
       const batch = writeBatch(db);
       const orderPayload: Record<string, unknown> = {
         orderNumber,
@@ -317,10 +324,10 @@ export function CartCheckoutDrawer({
             {lang === 'ru' ? 'Проверить оплату' : 'To‘lovni tekshirish'} · {ticket.orderNumber}
           </button>}
           {ticket && showTicket ? <ReceiptPanel ticket={ticket} lang={lang} phone={phone} paid={finish} close={(completed) => {
-            if (!completed) {setShowTicket(false); setUseReceipt(false); return;}
+            if (!completed) {setShowTicket(false); setPaymentMethod('card'); return;}
             try { sessionStorage.removeItem(storageKey); } catch { /* private mode */ }
             setTicket(null);
-            setUseReceipt(false);
+            setPaymentMethod('cash');
           }} /> : confirmedOrder ? (
             <div className="border border-emerald-200 bg-emerald-50/60 p-6">
               <div className="flex items-start gap-3">
@@ -582,20 +589,19 @@ export function CartCheckoutDrawer({
                     <CreditCard className="h-3.5 w-3.5" />
                     <span>{t.cart.paymentMethod}</span>
                   </label>
-                  <p className="mt-1 text-xs leading-5 text-stone-600">
-                    {lang === 'ru' ? 'Сайт не списывает деньги. Оператор уточнит порядок оплаты.'
-                      : 'Sayt pul yechmaydi. Operator to‘lov tartibini siz bilan kelishadi.'}
-                  </p>
                   <div className="mt-2 grid grid-cols-2 gap-2">
-                    {(
-                      Object.keys(t.cart.paymentLabels) as PaymentMethod[]
-                    ).map((method) => (
+                    {(['cash', 'card'] as const).map((method) => (
                       <button
                         key={method}
                         type="button"
-                        onClick={() => { setUseReceipt(false); setPaymentMethod(method); }}
-                        className={`border px-3 py-2 text-left text-xs font-medium transition-colors ${
-                          !useReceipt && paymentMethod === method
+                        aria-pressed={paymentMethod === method}
+                        disabled={submitting || (method === 'card' && cardDisabled)}
+                        onClick={() => {
+                          setPaymentMethod(method);
+                          if (method === 'card' && ticket) setShowTicket(true);
+                        }}
+                        className={`border px-3 py-2 text-left text-xs font-medium transition-colors disabled:opacity-60 ${
+                          paymentMethod === method
                             ? 'border-stone-950 bg-stone-950 text-white'
                             : 'border-stone-200 bg-white text-stone-700 hover:border-stone-400'
                         }`}
@@ -603,13 +609,18 @@ export function CartCheckoutDrawer({
                         {t.cart.paymentLabels[method]}
                       </button>
                     ))}
-                    {!ticket && receiptAvailable && <button type="button" aria-pressed={useReceipt}
-                      onClick={() => setUseReceipt(true)}
-                      className={'col-span-2 border p-3 text-left text-sm font-semibold ' +
-                        (useReceipt ? 'bg-stone-950 text-white' : 'border-stone-300')}>
-                      {lang === 'ru' ? 'HUMO · Отправить чек в Telegram' : 'HUMO · Telegram orqali chek yuborish'}
-                    </button>}
                   </div>
+                  <p role="status" className="mt-2 text-xs leading-5 text-stone-600">
+                    {ticket
+                      ? (lang === 'ru' ? 'Откройте текущий платёж вверху корзины.' : 'Joriy karta to‘lovini savat tepasidan tekshiring.')
+                      : receiptAvailable === null
+                        ? (lang === 'ru' ? 'Проверяем доступность оплаты картой…' : 'Karta orqali to‘lov imkoniyati tekshirilmoqda…')
+                        : !receiptAvailable
+                          ? (lang === 'ru' ? 'Оплата картой временно недоступна.' : 'Karta orqali to‘lov vaqtincha ishlamayapti.')
+                          : (lang === 'ru'
+                            ? 'При оплате картой отправьте чек через Telegram. Заказ примем после проверки чека и подтверждения зачисления на карту HUMO.'
+                            : 'Karta orqali to‘lasangiz, chekni Telegram orqali yuboring. Chek tekshirilib, HUMO kartaga pul tushgani tasdiqlangach, buyurtmangiz qabul qilinadi.')}
+                  </p>
                 </div>
 
                 <div>
@@ -669,10 +680,14 @@ export function CartCheckoutDrawer({
             <button
               type="submit"
               form="francolli-checkout-form"
-              disabled={submitting}
+              formNoValidate={paymentMethod === 'card' && !!ticket}
+              disabled={submitting || (paymentMethod === 'card' && cardDisabled)}
               className="mt-4 flex h-12 w-full items-center justify-center bg-[#D9480F] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#B83B0A] disabled:opacity-60"
             >
-              {submitting ? t.cart.submitSending : useReceipt ? (lang === 'ru' ? 'Перейти к оплате' : 'To‘lovga o‘tish') : t.cart.submitConfirm}
+              {submitting ? t.cart.submitSending
+                : paymentMethod === 'cash' ? t.cart.submitConfirm
+                : ticket ? (lang === 'ru' ? 'Проверить оплату' : 'To‘lovni tekshirish')
+                : (lang === 'ru' ? 'Перейти к оплате' : 'To‘lovga o‘tish')}
             </button>
           </div>
         )}

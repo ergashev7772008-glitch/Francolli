@@ -33,7 +33,7 @@
         },
         "paymentMethod": {
           "type": "string",
-          "enum": ["cash", "payme", "click", "card"]
+          "enum": ["cash"]
         },
         "note": {
           "type": "string",

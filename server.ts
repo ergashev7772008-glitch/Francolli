@@ -17,7 +17,6 @@ import type {
   CategoryCardConfig,
   OrderRecord,
   OrderStatus,
-  PaymentMethod,
   Product,
   ProductColor,
   StoreSettings,
@@ -58,7 +57,6 @@ const VALID_ORDER_STATUSES: OrderStatus[] = [
   'delivered',
   'cancelled',
 ];
-const VALID_PAYMENT_METHODS: PaymentMethod[] = ['cash', 'payme', 'click', 'card'];
 const VALID_ILLUSTRATIONS = [
   'overcoat',
   'hoodie',
@@ -425,8 +423,11 @@ async function startServer() {
     const orderNumber =
       sanitizeText(body.orderNumber, 24) ||
       `FRC-${Date.now().toString().slice(-6)}`;
-    const paymentMethod = VALID_PAYMENT_METHODS.includes(body.paymentMethod as PaymentMethod)
-      ? (body.paymentMethod as PaymentMethod) : 'cash';
+    // Card orders are confirmed only by the transfer verification transaction.
+    if (body.paymentMethod !== 'cash') {
+      res.status(400).json({ error: 'Cash orders only' });
+      return;
+    }
     let details;
     try {
       details = quote(body, storeState);
@@ -437,7 +438,7 @@ async function startServer() {
     const now = new Date().toISOString();
     const record: OrderRecord = {
       ...details, id: `ord_${crypto.randomUUID().slice(0, 8)}`,
-      orderNumber, paymentMethod, status: 'pending', createdAt: now, updatedAt: now,
+      orderNumber, paymentMethod: 'cash', status: 'pending', createdAt: now, updatedAt: now,
     };
 
     ordersList = [record, ...ordersList].slice(0, 500);

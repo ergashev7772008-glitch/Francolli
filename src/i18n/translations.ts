@@ -107,9 +107,7 @@ export const TRANSLATIONS = {
       continueShopping: 'Xaridni davom ettirish',
       paymentLabels: {
         cash: 'Naqd pul (yetkazib berganda)',
-        payme: 'Payme',
-        click: 'Click',
-        card: 'Uzcard / Humo karta',
+        card: 'Karta orqali to‘lov',
       },
       errors: {
         empty: 'Savatingiz bo‘sh.',
@@ -258,9 +256,7 @@ export const TRANSLATIONS = {
       continueShopping: 'Продолжить покупки',
       paymentLabels: {
         cash: 'Наличными при получении',
-        payme: 'Payme',
-        click: 'Click',
-        card: 'Карта Uzcard / Humo',
+        card: 'Оплата картой',
       },
       errors: {
         empty: 'Ваша корзина пуста.',

@@ -109,13 +109,13 @@ test('emulated store owner, one-time binding, webhook diagnostics, replay and pr
 });
 
 import { parseEvidence } from './payments/evidence.ts';
-import { createTransfer, recordEvidence, transfer, ready, ship, track, paidOrders, waitingOrders } from './payments/transfers.ts';
+import { createTransfer, recordReceipt, recordCredit, transfer, ready, ship, track, paidOrders, waitingOrders } from './payments/transfers.ts';
 import { bankMessage, connection, customerMessage } from './payments/secretary.ts';
 import { randomInt } from 'node:crypto';
 const number = 'FRC-ABCDEF123456';
 const incoming = (order: string, rrn = '123456789012') =>
   'Kirim: +275 000.00 UZS\nKarta: ****1234\nRRN: '+rrn+'\nIzoh: '+order;
-test('credit needs explicit UZS income, recipient suffix, RRN and a specific reference', () => {
+test('legacy credits without a date still need both RRN and reference', () => {
   const ok = incoming(number);
   assert.deepEqual(parseEvidence(ok, 'credit'), {amount:275000,last4:'1234',rrn:'123456789012',reference:number});
   for (const m of ['Izoh: \n'+ok,ok.replace('Kirim','Chiqim'), ok.replace('Kirim','Balance'), ok.replace('+','-'),
@@ -178,6 +178,8 @@ test('Business owner scope, customer binding, both arrival orders, single paymen
     await customerMessage(db,token,image,async()=>({rrn,amount:order==='mismatch'?1:275000,last4:'1234'}));
     if (order !== 'bank-first') {
       assert.notEqual((await track(db,id,ticket.key))?.state,'paid');
+      assert.equal((await transfer(db,id).get()).get('order.status'),'pending');
+      assert.equal(await ship(db,id,'shipping'),null);
       await bankMessage(db,token,{...msg,forward_origin:{}});
       await bankMessage(db,token,{...msg,business_connection_id:'untrusted'});
       assert.notEqual((await track(db,id,ticket.key))?.state,'paid');
@@ -190,14 +192,100 @@ test('Business owner scope, customer binding, both arrival orders, single paymen
       continue;
     }
     assert.equal(result?.state,'paid');
+    assert.equal((await transfer(db,id).get()).get('order.status'),'confirmed');
     assert.ok(!(await waitingOrders(db)).some(d=>d.orderNumber===id));
     assert.equal((await paidOrders(db)).filter(o=>o.orderNumber===id).length,1);
     assert.equal(await ship(db,id,'delivered'),null);
     assert.equal((await ship(db,id,'shipping'))?.status,'shipping');
     assert.equal((await ship(db,id,'delivered'))?.status,'delivered');
-    assert.equal((await recordEvidence(db,id,'receipt',null,{time,customer:987})), 'ignored');
+    assert.equal((await recordReceipt(db,id,null,{time,customer:987})), 'ignored');
     assert.equal((await transfer(db,id).get()).get('order.status'),'delivered');
   }
   await connection(db,token,{...event,is_enabled:false,date:21});
   assert.ok(!ready((await doc.get()).data(),token,'1234'));
+});
+
+test('HUMOCARD top-up uses the signed amount and never the wallet balance', () => {
+  const message = `🎉 To'ldirish
+➕ 75.000,00 UZS
+📍 PAYNET P2P HUM2HUM>T
+💳 HUMOCARD *0123
+🕓 10:20 20.12.2026
+💰 125.000,00 UZS`;
+  const expected = {amount:75000, last4:'0123', minute:Date.UTC(2026,11,20,5,20)/60000};
+  assert.deepEqual(parseEvidence(message, 'credit'), expected);
+  assert.deepEqual(parseEvidence(message.replace('125.000,00','125.000,77'), 'credit'), expected);
+  assert.equal(parseEvidence(message.replace('75.000','1.275.000'), 'credit')?.amount, 1275000);
+  assert.equal(parseEvidence(message,'receipt'),null);
+  for (const bad of [message.replace('➕','➖'),message.replace('➕',''),
+    message.replace('➕ 75.000,00 UZS\n',''),message.replace('75.000,00','75.000,01'),
+    message.replace('75.000,00','75.00,00'),message.replace('➕','💰'),message+'\n➕ 20.000,00 UZS'])
+    assert.equal(parseEvidence(bad,'credit'),null,bad);
+});
+
+test('code-free income and receipt use one Uzbekistan calendar minute', () => {
+  const text = '📅 20.12.2026\n🕓 14:25:58\n💳 HUMO *1234\n+275 000.00 UZS';
+  const parsed = {amount:275000, last4:'1234', minute:Date.UTC(2026,11,20,9,25)/60000};
+  assert.deepEqual(parseEvidence(text, 'credit'), parsed);
+  assert.deepEqual(parseEvidence('Kirim\n275,000.00 UZS\n💳 1234\n🕑 2026-12-20 14:25','credit'), parsed);
+  assert.deepEqual(parseEvidence("Kirim: 275000 so‘m\nKarta: 1234\nSana: 20.12.2026\nVaqt: 14:25", 'credit'), parsed);
+  assert.deepEqual(parseEvidence('Пополнение\nСумма: 275000 сум\nКарта: *1234\n14:25 20/12/26','credit'), parsed);
+  assert.deepEqual(parseEvidence('Summa: 275000 UZS\nQabul qiluvchi: ****1234\n20.12.26 14:25','receipt'), parsed);
+  for (const bad of [text.replace('+','-'),text.replace('+','Balans: '),text.replace('+',''),
+    text.replace('20.12','31.02'),text.replace('14:25','25:00'),text.replace('14:25:58',''),
+    text.replace('20.12.2026',''),text+'\nKarta: *1234',text+'\n14:26',text+'\nChiqim'])
+    assert.equal(parseEvidence(bad,'credit'), null, bad);
+});
+
+test('code-free transfer requires a unique order, matching receipt and trusted credit', {
+  skip: process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8099',
+}, async t => {
+  const {initializeApp,deleteApp} = await import('firebase-admin/app');
+  const {getFirestore} = await import('firebase-admin/firestore');
+  const app = initializeApp({projectId:'demo-francolli'}, 'code-free');
+  const db = getFirestore(app,'code-free');
+  t.after(async () => {await deleteApp(app);});
+  await ownerDoc(db).set({owner:123,business:'owner',humoId:555});
+  const create = async (last4:string) => {
+    const ticket = await createTransfer(db,quote(request,store),last4);
+    await transfer(db,ticket.orderNumber).update({customer:987, created:Date.now()-120000});
+    return ticket.orderNumber;
+  };
+  const time = Math.floor(Date.now()/1000);
+  const source = {time,connection:'owner',sender:555};
+  const minute = Math.floor(time/60)-1;
+  const details = (last4:string) => ({amount:275000, last4, minute});
+  const receipt = (id:string, last4:string, at=minute) => recordReceipt(db,id,
+    {...details(last4),minute:at},{time,customer:987,file:id});
+  const state = async (id:string) => (await transfer(db,id).get()).get('state');
+  const first = await create('1111');
+  assert.equal(await receipt(first,'1111'),'checking');
+  for (const wrong of [{last4:'1234'},{amount:300000},{minute:minute-1440}])
+    assert.equal(await recordCredit(db,{...details('1111'),...wrong},source),null);
+  assert.equal(await recordCredit(db,details('1111'),{...source,sender:1}),null);
+  assert.equal(await state(first),'checking');
+  const results = await Promise.all([1,2].map(()=>recordCredit(db,details('1111'),source)));
+  assert.deepEqual(results.filter(Boolean),[first]);
+  assert.equal(await state(first),'paid');
+  const second = await create('2222');
+  const token = 'code-free-test';
+  const {digest} = await import('./payments/owner.ts');
+  await ownerDoc(db).update({connected:digest(token), seenBusiness:'owner'});
+  const [date,clock] = new Date((minute+300)*60000).toISOString().split('T');
+  await bankMessage(db,token,{...reply, date:time, business_connection_id:'owner',
+    text: "🎉 To'ldirish\n➕ 275.000,00 UZS\n📍 PAYNET P2P HUM2HUM>T\n💳 HUMOCARD *2222\n🕓 "+
+      clock.slice(0,5)+' '+date.split('-').reverse().join('.')+'\n💰 400.000,77 UZS'});
+  assert.equal((await ownerDoc(db).get()).get('creditFormat'),'recognized');
+  assert.equal(await state(second),'awaiting');
+  assert.equal(await receipt(second,'2222',minute+1),'review');
+  assert.equal(await ship(db,second,'shipping'),null);
+  assert.equal(await receipt(second,'2222'),'paid');
+  const a = await create('3333'), b = await create('3333');
+  await receipt(a,'3333');
+  await recordCredit(db,details('3333'),source);
+  assert.equal(await receipt(b,'3333'),'review');
+  for (const id of [a,b]) {
+    assert.equal(await state(id),'review');
+    assert.equal(await ship(db,id,'shipping'),null);
+  }
 });

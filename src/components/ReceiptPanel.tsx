@@ -79,9 +79,8 @@ export function ReceiptPanel({ticket, lang, phone, paid, close}: {
     {state !== 'paid' && <>
       {state === 'awaiting' && <p className="text-sm leading-6">
         {ru ? 'Уточните реквизиты у оператора. Последние цифры карты' : 'Karta ma’lumotlarini operatordan oling. Karta oxiri'} <b>•••• {ticket.last4}</b>.
-        {ru ? ' В комментарии к переводу напишите ' : ' O‘tkazma izohiga yozing '}
-        <b className="select-all">{ticket.orderNumber}</b>.
-        {ru ? ' Отправьте фото чека боту.' : ' Chek rasmini botga yuboring.'}
+        {ru ? ' Отправьте боту фото чека с датой, временем, суммой и последними 4 цифрами карты получателя.'
+          : ' Botga sana, vaqt, summa va qabul qiluvchi kartaning oxirgi 4 raqami ko‘rinadigan chek rasmini yuboring.'}
       </p>}
       <p className="text-sm leading-6">{ru ? 'Если вы уже перевели деньги, не платите повторно.' : 'Pul o‘tkazgan bo‘lsangiz, qayta to‘lamang.'}</p>
       {state !== 'expired' && <a target="_blank" rel="noreferrer"
