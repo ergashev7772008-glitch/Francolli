@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getAdminDb, paymentFailure } from '../src/firebase-admin.js';
 import { site, trusted, TelegramError } from '../payments/telegram.js';
-import { customerMessage, bankMessage, connection } from '../payments/secretary.js';
+import { infoPulUpdate } from '../payments/secretary.js';
 import { ready, createTransfer, track, paidOrders, waitingOrders, ship } from '../payments/transfers.js';
 import { quote, CheckoutError } from '../payments/quote.js';
 import { connect, ownerDoc } from '../payments/owner.js';
-import { savedState, status } from '../payments/humo.js';
+import { infoPulOnline, savedState, status } from '../payments/humo.js';
 
 export default async function handler(req: IncomingMessage & {body?: any}, res: ServerResponse) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -27,11 +27,7 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
     if (webhook) {
       if (!trusted(token, req.headers['x-telegram-bot-api-secret-token']))
         return reply(403, { error: 'untrusted' });
-      const adminDb = getAdminDb();
-      const update = req.body;
-      if (update?.business_connection) await connection(adminDb, token, update.business_connection);
-      else if (update?.business_message) await bankMessage(adminDb, token, update.business_message);
-      else if (update?.message) await customerMessage(adminDb, token, update.message);
+      await infoPulUpdate(getAdminDb(), token, req.body);
       return reply(200, { ok: true });
     }
     if (req.headers.origin !== site) return reply(403, {error: 'auth'});
@@ -46,8 +42,14 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
       const owner = (await ownerDoc(adminDb).get()).data();
       const last4 = configuredCard || owner?.cardLast4 || '';
       const available = ready(owner, token, last4);
-      if (action === 'available') return reply(200, {available});
+      if (action === 'available') {
+        const infopul = await infoPulOnline(token);
+        return reply(200, {available: available && infopul, infopul});
+      }
       if (!available) return reply(503, {error:'setup'});
+      // Don't give payment instructions when Telegram can't reach this bot.
+      if (await status(owner, token).catch(() => 'offline') !== 'linked')
+        return reply(503, {error:'infopul_offline'});
       const [catalog, admin] = await Promise.all(['store','admin/status'].map(path =>
         fetch('https://francolli.onrender.com/api/' + path, {
           cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(25000),
@@ -72,7 +74,6 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
     if (!token && action !== 'ship' && action !== 'orders') return reply(503, { error: 'token' });
     const adminDb = getAdminDb();
     switch (req.body?.action) {
-      case 'connect': return reply(200, await connect(adminDb, token));
       case 'orders': return reply(200, {orders: [...await waitingOrders(adminDb), ...await paidOrders(adminDb)]});
       case 'ship': {
         const order = await ship(adminDb, req.body.orderNumber, req.body.status);
@@ -92,8 +93,13 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
         });
         return saved ? reply(200, {ok:true}) : reply(409, {error:'setup'});
       }
+      case 'connect':
       case 'probe': // Old tabs can still request this. Never send a message.
       case 'status': {
+        if (action === 'connect') {
+          const result = await connect(adminDb, token);
+          if (!result.linked) return reply(200, result);
+        }
         const owner = (await ownerDoc(adminDb).get()).data();
         const state = savedState(owner, token);
         if (state !== 'linked') return reply(200, {state});
@@ -102,9 +108,11 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
           cardLocked: Boolean(configuredCard),
           last4: typeof last4 === 'string' && /^\d{4}$/.test(last4) ? last4 : '',
           state, business: !!owner?.business, creditFormat: owner?.creditFormat || null,
+          ...(owner?.business === null && {revoked:true}),
           seen: !!owner?.business && owner.seenBusiness === owner.business,
           available: ready(owner, token, last4),
         };
+        if (action === 'connect') return reply(200, {...snapshot, linked:true});
         if (action === 'probe' || req.body.savedOnly === true) return reply(200, snapshot);
         // Telegram being unreachable must not discard an authenticated Firestore result.
         const hook = await status(owner, token).catch(error =>

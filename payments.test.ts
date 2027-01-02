@@ -43,7 +43,7 @@ test('webhook requires the exact configured secret', () => {
 });
 
 import { isHumo, status } from './payments/humo.ts';
-import { connect, ownerDoc } from './payments/owner.ts';
+import { connect, ownerDoc, registerInfoPul } from './payments/owner.ts';
 const reply = {
   from: { is_bot: true, username: 'HUMOcardbot', id: 555 },
   chat: { type: 'private', id: 555 }, date: Math.floor(Date.now()/1000),
@@ -59,6 +59,40 @@ test('Only the private HUMO chat on a connected account can supply evidence', ()
     { chat: { id: 555, type: 'group' } }, { chat: { id: 444, type: 'private' } }])
     assert.ok(!isHumo({ ...connected, ...other }));
 });
+test('production registers only InfoPul at the canonical shop, preserving other webhook destinations', async t => {
+  const original = globalThis.fetch;
+  t.after(() => {globalThis.fetch = original;});
+  const env = {VERCEL:'1', VERCEL_ENV:'production', VERCEL_PROJECT_PRODUCTION_URL:'francolli.vercel.app',
+    INFOPUL_BOT_TOKEN:'mock'};
+  let username = 'different_bot', url = '';
+  const calls: string[] = [];
+  globalThis.fetch = async (input, options) => {
+    const method = String(input).split('/').pop()!;
+    calls.push(method);
+    if (method === 'getMe') return Response.json({ok:true,result:{username}});
+    if (method === 'getWebhookInfo') return Response.json({ok:true,result:{url}});
+    assert.equal(method,'setWebhook');
+    assert.deepEqual(JSON.parse(String(options?.body)), {
+      url:hookUrl, secret_token:hookSecret('mock'), allowed_updates:updates,
+    });
+    return Response.json({ok:true,result:true});
+  };
+  for (const change of [{VERCEL_ENV:'preview'}, {VERCEL_PROJECT_PRODUCTION_URL:'copy.vercel.app'},
+    {INFOPUL_BOT_TOKEN:''}, {VERCEL:''}]) {
+    assert.equal(await registerInfoPul({...env,...change}),'skipped');
+  }
+  assert.equal(calls.length,0);
+  assert.equal(await registerInfoPul(env),'wrong_bot');
+  username = 'infopul_bot';
+  url = 'https://example.org/';
+  assert.equal(await registerInfoPul(env),'existing_hook');
+  assert.ok(!calls.includes('setWebhook'));
+  url = '';
+  assert.equal(await registerInfoPul(env),'registered');
+  assert.equal(calls.filter(c => c === 'setWebhook').length,1);
+  assert.ok(!calls.includes('setMySettings'));
+});
+
 test('emulated store owner, one-time binding, webhook diagnostics, replay and privacy', {
   skip: process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8099',
 }, async t => {
@@ -110,23 +144,103 @@ test('emulated store owner, one-time binding, webhook diagnostics, replay and pr
 
 import { parseEvidence } from './payments/evidence.ts';
 import { createTransfer, recordReceipt, recordCredit, transfer, ready, ship, track, paidOrders, waitingOrders } from './payments/transfers.ts';
-import { bankMessage, connection, customerMessage } from './payments/secretary.ts';
+import { bankMessage, connection, customerMessage, infoPulUpdate } from './payments/secretary.ts';
 import { randomInt } from 'node:crypto';
 const number = 'FRC-ABCDEF123456';
 const incoming = (order: string, rrn = '123456789012') =>
   'Kirim: +275 000.00 UZS\nKarta: ****1234\nRRN: '+rrn+'\nIzoh: '+order;
-test('legacy credits without a date still need both RRN and reference', () => {
-  const ok = incoming(number);
-  assert.deepEqual(parseEvidence(ok, 'credit'), {amount:275000,last4:'1234',rrn:'123456789012',reference:number});
+test('neither a reference nor an RRN replaces the date and time', () => {
+  const timestamp = '\n20.12.2026 14:25';
+  assert.equal(parseEvidence(incoming(number), 'credit'),null);
+  const ok = incoming(number) + timestamp;
+  assert.deepEqual(parseEvidence(ok, 'credit'), {amount:275000,last4:'1234',rrn:'123456789012',reference:number,minute:Date.UTC(2026,11,20,9,25)/60000});
   for (const m of ['Izoh: \n'+ok,ok.replace('Kirim','Chiqim'), ok.replace('Kirim','Balance'), ok.replace('+','-'),
-    ok.replace(number,''),ok.replace('RRN','Id'),ok.replace('UZS','USD'),ok+'\nOTP',ok+'\nKirim: +1 UZS',
+    ok.replace('14:25',''),ok.replace('20.12.2026',''),ok.replace('UZS','USD'),ok+'\nOTP',ok+'\nKirim: +1 UZS',
     ok.replace('.00','.01'),ok.replace('Karta','Sender'),ok+'\nBekor qilindi'])
     assert.equal(parseEvidence(m,'credit'),null);
 });
 test('receipt can never be parsed as income', () => {
   const text = 'Сумма: 275000 СУМ\nКарта получателя: ****1234\nRRN 123456789012';
   assert.equal(parseEvidence(text,'credit'),null);
-  assert.equal(parseEvidence(text,'receipt')?.amount,275000);
+  assert.equal(parseEvidence(text,'receipt'),null);
+  assert.equal(parseEvidence(text+'\n20.12.2026 14:25','receipt')?.amount,275000);
+});
+
+test('InfoPul recovers an existing owner connection and publishes one confirmed, code-free payment', {
+  skip: process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8099',
+}, async t => {
+  const {initializeApp,deleteApp} = await import('firebase-admin/app');
+  const {getFirestore} = await import('firebase-admin/firestore');
+  const app = initializeApp({projectId:'demo-francolli'}, 'existing-info');
+  const db = getFirestore(app, 'existing-info');
+  const original = globalThis.fetch;
+  t.after(async () => {globalThis.fetch = original; await deleteApp(app);});
+  const token = 'mock-existing';
+  const real = {id:'prior', is_enabled:true, user:{id:101}, user_chat_id:101, date:10};
+  let connectionInfo = real;
+  const conversations: number[] = [];
+  let lookups = 0;
+  globalThis.fetch = async (url, opts) => {
+    const method = String(url).split('/').pop();
+    const body = JSON.parse(String(opts?.body));
+    let result: unknown = true;
+    switch (method) {
+      case 'getMe': result = {username:'infopul_bot'}; break;
+      case 'getWebhookInfo': result = {url:hookUrl}; break;
+      case 'setWebhook': assert.equal(body.secret_token,hookSecret(token)); break;
+      case 'sendMessage': conversations.push(body.chat_id); break;
+      case 'getBusinessConnection':
+        assert.deepEqual(body,{business_connection_id:'prior'});
+        lookups++;
+        result = connectionInfo;
+        break;
+      default: assert.fail('Unexpected Telegram method');
+    }
+    return Response.json({ok:true,result});
+  };
+  const {url} = await connect(db,token);
+  const direct = (id:number, link:string) => ({from:{id},chat:{id,type:'private'},message_id:1,
+    text:'/start '+link.split('=')[1]});
+  await infoPulUpdate(db,token,{message:direct(101,url!)});
+  const owner = ownerDoc(db);
+  await owner.update({cardLast4:'0123'});
+  assert.ok(ready((await owner.get()).data(),token,'0123'));
+  const ticket = await createTransfer(db,quote(request,store),'0123');
+  const state = async () => (await track(db,ticket.orderNumber,ticket.key))?.state;
+  const buyer = direct(102,ticket.url);
+  await infoPulUpdate(db,token,{message:buyer});
+  const now = Math.floor(Date.now()/1000);
+  const [date,time] = new Date((now+18000)*1000).toISOString().split('T');
+  const stamp = time.slice(0,5)+' '+date.split('-').reverse().join('.');
+  const receipt = 'Summa: 275000 UZS\nQabul qiluvchi: ****0123\n'+stamp;
+  const photo = {from:buyer.from,chat:buyer.chat,message_id:2,date:now,photo:[
+    {width:600,height:900,file_size:1000,file_id:'mock',file_unique_id:'mock-image'},
+  ]};
+  await infoPulUpdate(db,token,{message:photo},async () => parseEvidence(receipt,'receipt'));
+  assert.equal(await state(),'checking');
+  const credit = {...reply,date:now,business_connection_id:real.id,
+    text:"🎉 To'ldirish\n➕ 275.000,00 UZS\n📍 PAYNET P2P HUM2HUM>T\n💳 HUMOCARD *0123\n🕓 "+stamp+"\n💰 400.000,77 UZS"};
+  await infoPulUpdate(db,token,{business_message:{...credit,forward_origin:{}}});
+  await infoPulUpdate(db,token,{message:credit});
+  assert.equal(lookups,0);
+  for (const invalid of [{is_enabled:false},{user:{id:201}},{user_chat_id:201},{id:'foreign'}]) {
+    connectionInfo = {...real,...invalid};
+    await infoPulUpdate(db,token,{business_message:credit});
+    assert.equal(await state(),'checking');
+    assert.equal((await owner.get()).get('business'),undefined);
+  }
+  connectionInfo = real;
+  await infoPulUpdate(db,token,{business_message:credit});
+  assert.equal(await state(),'paid');
+  assert.equal((await owner.get()).get('seenBusiness'),real.id);
+  await infoPulUpdate(db,token,{business_message:credit});
+  assert.equal(lookups,5);
+  assert.deepEqual(conversations,[101,102,102,102]);
+  assert.deepEqual((await paidOrders(db)).map(o=>o.status),['confirmed']);
+  assert.ok(!JSON.stringify((await transfer(db,ticket.orderNumber).get()).data()).includes('PAYNET'));
+  await infoPulUpdate(db,token,{business_connection:{...real,is_enabled:false}});
+  await infoPulUpdate(db,token,{business_message:credit});
+  assert.equal((await owner.get()).get('business'),null);
 });
 
 test('Business owner scope, customer binding, both arrival orders, single payment and delivery', {
@@ -151,7 +265,9 @@ test('Business owner scope, customer binding, both arrival orders, single paymen
   const credit = {...reply,business_connection_id:event.id,date:now};
   await bankMessage(db,token,{...credit,business_connection_id:'other'});
   await bankMessage(db,token,{...credit,forward_origin:{}});
-  assert.equal(ready((await doc.get()).data(),token,'1234'),false);
+  // A real credit can be the very first InfoPul update for this connection.
+  assert.ok(ready((await doc.get()).data(),token,'1234'));
+  assert.ok(!(await doc.get()).get('seenBusiness'));
   await bankMessage(db,token,credit);
   assert.ok(ready((await doc.get()).data(),token,'1234'));
   assert.ok(!ready((await doc.get()).data(),token,''));
@@ -164,7 +280,10 @@ test('Business owner scope, customer binding, both arrival orders, single paymen
     const time = Math.floor(Date.now()/1000);
     const rrn = order === 'reused' ? previous : String(randomInt(100000000000,999999999999));
     previous = rrn;
-    const msg = {...credit,text:incoming(id,rrn),date:time};
+    const minute = Math.floor(time / 60) - ['bank-first','receipt-first','reused','mismatch'].indexOf(order);
+    await transfer(db,id).update({created:minute * 60000});
+    const local = new Date((minute + 300) * 60000).toISOString().slice(0,16).replace('T',' ');
+    const msg = {...credit,text:incoming(id,rrn)+'\n'+local,date:time};
     const start = {...buyer,text:'/start '+ticket.url.split('=')[1]};
     await customerMessage(db,token,start);
     await customerMessage(db,token,{...start,chat:{...buyer.chat,id:333},from:{id:333}});
@@ -175,7 +294,7 @@ test('Business owner scope, customer binding, both arrival orders, single paymen
     const image = {...buyer,date:time,message_id:6,photo:[{
       width:600,height:900,file_size:1000,file_id:'mock',file_unique_id:id,
     }]};
-    await customerMessage(db,token,image,async()=>({rrn,amount:order==='mismatch'?1:275000,last4:'1234'}));
+    await customerMessage(db,token,image,async()=>({minute,rrn,amount:order==='mismatch'?1:275000,last4:'1234'}));
     if (order !== 'bank-first') {
       assert.notEqual((await track(db,id,ticket.key))?.state,'paid');
       assert.equal((await transfer(db,id).get()).get('order.status'),'pending');
@@ -231,6 +350,8 @@ test('code-free income and receipt use one Uzbekistan calendar minute', () => {
   assert.deepEqual(parseEvidence("Kirim: 275000 so‘m\nKarta: 1234\nSana: 20.12.2026\nVaqt: 14:25", 'credit'), parsed);
   assert.deepEqual(parseEvidence('Пополнение\nСумма: 275000 сум\nКарта: *1234\n14:25 20/12/26','credit'), parsed);
   assert.deepEqual(parseEvidence('Summa: 275000 UZS\nQabul qiluvchi: ****1234\n20.12.26 14:25','receipt'), parsed);
+  assert.deepEqual(parseEvidence('Summa: 275000 UZS\nQabul giluvchi: ****1234\n20.12.26 14:25','receipt'), parsed);
+  assert.equal(parseEvidence('Summa: 275000 UZS\nQabul giluvchi: ****I234\n20.12.26 14:25','receipt'), null);
   for (const bad of [text.replace('+','-'),text.replace('+','Balans: '),text.replace('+',''),
     text.replace('20.12','31.02'),text.replace('14:25','25:00'),text.replace('14:25:58',''),
     text.replace('20.12.2026',''),text+'\nKarta: *1234',text+'\n14:26',text+'\nChiqim'])

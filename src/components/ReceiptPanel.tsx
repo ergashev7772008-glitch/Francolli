@@ -25,12 +25,15 @@ export async function requestPayment(body: object) {
   const res = await adminRequest('/api/payments', {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body),
   }, 35000);
-  if (!res.ok) throw new Error('payment');
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(['infopul_offline', 'setup'].includes(data?.error) ? data.error : 'payment');
+  }
   return res.json();
 }
 const states: Record<string, [string, string]> = {
   awaiting: ['Chek kutilmoqda', 'Ожидаем чек'],
-  checking: ['Chek olindi. HUMO kirimi kutilmoqda.', 'Чек получен. Ожидаем зачисление HUMO.'],
+  checking: ['InfoPul chekni oldi. HUMO kirimi kutilmoqda.', 'InfoPul получил чек. Ожидаем зачисление HUMO.'],
   review: ['Chek tasdiqlanmadi. Operator bilan bog‘laning.', 'Чек не подтверждён. Свяжитесь с оператором.'],
   paid: ['To‘lov tasdiqlandi. Buyurtma yetkazish navbatida.', 'Оплата подтверждена. Заказ в очереди на доставку.'],
   expired: ['Havola eskirdi. Operator bilan bog‘laning.', 'Ссылка истекла. Свяжитесь с оператором.'],
@@ -79,15 +82,15 @@ export function ReceiptPanel({ticket, lang, phone, paid, close}: {
     {state !== 'paid' && <>
       {state === 'awaiting' && <p className="text-sm leading-6">
         {ru ? 'Уточните реквизиты у оператора. Последние цифры карты' : 'Karta ma’lumotlarini operatordan oling. Karta oxiri'} <b>•••• {ticket.last4}</b>.
-        {ru ? ' Отправьте боту фото чека с датой, временем, суммой и последними 4 цифрами карты получателя.'
-          : ' Botga sana, vaqt, summa va qabul qiluvchi kartaning oxirgi 4 raqami ko‘rinadigan chek rasmini yuboring.'}
+        {ru ? ' Отправьте @infopul_bot фото чека с датой, временем, суммой и последними 4 цифрами карты получателя. Код заказа не нужен.'
+          : ' @infopul_bot ga sana, vaqt, summa va qabul qiluvchi kartaning oxirgi 4 raqami ko‘rinadigan chek rasmini yuboring. Buyurtma kodi kerak emas.'}
       </p>}
       <p className="text-sm leading-6">{ru ? 'Если вы уже перевели деньги, не платите повторно.' : 'Pul o‘tkazgan bo‘lsangiz, qayta to‘lamang.'}</p>
       {state !== 'expired' && <a target="_blank" rel="noreferrer"
         href={'https://t.me/infopul_bot?start=' + ticket.orderNumber + '_' + ticket.key}
         className="block bg-stone-950 px-4 py-4 text-center text-sm font-semibold text-white">
         {state === 'checking' ? (ru ? 'Открыть Telegram' : 'Telegramga qaytish') :
-          (ru ? 'Отправить чек в Telegram' : 'Chekni yuborish · Telegram')}
+          (ru ? 'Отправить чек в InfoPul' : 'Chekni InfoPul’ga yuborish')}
       </a>}
       <a className="block text-center text-sm underline" href={'tel:'+phone.replace(/[^+0-9]/g,'')}>{ru ? 'Оператор' : 'Operator'} · {phone}</a>
     </>}

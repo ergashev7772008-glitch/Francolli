@@ -13,8 +13,10 @@ export const transfer = (db: Firestore, id: string) => {
   return db.collection(orders).doc(id);
 };
 export function ready(owner: DocumentData | undefined, token: string, last4: string) {
-  return Boolean(token && owner?.owner && owner.connected === digest(token) && owner.business &&
-    owner.humoId && owner.seenBusiness === owner.business && typeof last4 === 'string' && /^\d{4}$/.test(last4));
+  // A paired InfoPul bot can receive its first credit after checkout starts.
+  // A Telegram revocation is different from a connection we haven't seen yet.
+  return Boolean(token && owner?.owner && owner.connected === digest(token) &&
+    owner.business !== null && typeof last4 === 'string' && /^\d{4}$/.test(last4));
 }
 
 export async function createTransfer(db: Firestore, details: ReturnType<typeof quote>, last4: string) {
@@ -46,11 +48,11 @@ export async function recordCredit(db: Firestore, evidence: Evidence, source: So
     const owner = (await tx.get(ownerDoc(db))).data();
     if (!source.connection || source.connection !== owner?.business || source.sender !== owner.humoId)
       return null;
+    if (!Number.isSafeInteger(evidence.minute) || !Number.isSafeInteger(source.time)) return null;
+    const start = evidence.minute * 60000;
+    if (start > source.time * 1000 || source.time * 1000 - start >= 660000) return null;
     let ref = evidence.reference;
     if (!ref) {
-      if (evidence.minute === undefined || !Number.isSafeInteger(source.time)) return null;
-      const start = evidence.minute * 60000;
-      if (start > source.time * 1000 || source.time * 1000 - start >= 660000) return null;
       const end = Math.min(start + 59999, source.time * 1000 + 999);
       const recent = await tx.get(db.collection(orders)
         .where('created', '>', start - life).where('created', '<=', end).limit(501));
@@ -89,26 +91,23 @@ async function applyEvidence(db: Firestore, tx: Transaction, ref: string, kind: 
   if (data.ambiguous) return 'review';
   if (!evidence || evidence.amount !== data.order.totalAmount || evidence.last4 !== data.last4 ||
       (evidence.reference && evidence.reference !== ref) ||
-      (evidence.minute !== undefined && (evidence.minute < Math.floor(data.created / 60000) ||
-        evidence.minute > Math.floor(source.time / 60)))) {
+      !Number.isSafeInteger(evidence.minute) || evidence.minute < Math.floor(data.created / 60000) ||
+      evidence.minute > Math.floor(source.time / 60)) {
     if (bank) return 'ignored';
     tx.update(doc, {state: 'review', receipt: null, receiptMinute: null, receiptRrn: null});
     return 'review';
   }
-  const minute = evidence.minute === undefined ? null :
-    digest(['HUMO-minute', evidence.last4, evidence.amount, evidence.minute].join('/'));
+  const minute = digest(['HUMO-minute', evidence.last4, evidence.amount, evidence.minute].join('/'));
   const rrn = evidence.rrn ? digest('HUMO/' + evidence.rrn) : null;
-  if (!minute && !rrn) return 'ignored';
   const fileHash = bank ? data.fileHash : digest(source.file!);
-  const fields = bank ? {credit: minute || rrn, creditMinute: minute, creditRrn: rrn}
-    : {receipt: minute || rrn, receiptMinute: minute, receiptRrn: rrn, fileHash};
+  const fields = bank ? {credit: minute, creditMinute: minute, creditRrn: rrn}
+    : {receipt: minute, receiptMinute: minute, receiptRrn: rrn, fileHash};
   const other = bank ? 'receipt' : 'credit';
-  // Older pending transfers stored just an RRN hash.
+  // The complete tuple is mandatory. A matching RRN cannot replace a
+  // missing date or time, including on a pre-upgrade pending transfer.
   const otherMinute = data[other + 'Minute'];
-  const otherRrn = otherMinute ? data[other + 'Rrn'] : data[other];
-  const matches = minute && otherMinute
-    ? minute === otherMinute && (!rrn || !otherRrn || rrn === otherRrn)
-    : rrn && rrn === otherRrn;
+  const otherRrn = data[other + 'Rrn'];
+  const matches = minute === otherMinute && (!rrn || !otherRrn || rrn === otherRrn);
   if (!matches) {
     const state = data[other] || (bank && data.state === 'review') ? 'review' :
       bank ? 'awaiting' : 'checking';

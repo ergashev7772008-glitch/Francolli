@@ -6,29 +6,68 @@ import { telegram } from './telegram.js';
 import { recordReceipt, recordCredit, transfer, validReference } from './transfers.js';
 import { readReceipt } from './readReceipt.js';
 
+// Telegram delivers both sides to InfoPul. The storefront only reads the
+// result of the bot's transaction and cannot submit a credit or mark it paid.
+export async function infoPulUpdate(db: Firestore, token: string, update: any, read = readReceipt) {
+  if (update?.business_connection) await connection(db, token, update.business_connection);
+  else if (update?.business_message) await bankMessage(db, token, update.business_message);
+  else if (update?.message) await customerMessage(db, token, update.message, read);
+}
+
+// A Telegram Business connection may predate this webhook or the shop pairing.
+// Recover it only from an authenticated InfoPul update and Telegram's own API.
+function belongsToOwner(event: any, id: string, owner: number) {
+  return event?.id === id && !event.user?.is_bot && event.user?.id === owner &&
+    event.user_chat_id === owner && Number.isSafeInteger(event.date) &&
+    typeof event.is_enabled === 'boolean';
+}
+
 export async function connection(db: Firestore, token: string, event: any) {
-  if (!event?.id || event.user?.is_bot || !event.user?.id) return;
+  if (!event?.id || typeof event.id !== 'string') return;
   const doc = ownerDoc(db);
   await db.runTransaction(async tx => {
     const data = (await tx.get(doc)).data();
-    if (data?.connected !== digest(token) || data?.owner !== event.user.id ||
-        (event.user_chat_id !== event.user.id) || event.date < (data.businessDate || 0)) return;
-    if (!event.is_enabled && data.business !== event.id) return;
+    if (data?.connected !== digest(token) || !data.owner ||
+        !belongsToOwner(event, event.id, data.owner) || event.date < (data.businessDate || 0)) return;
+    if (!event.is_enabled && data.business && data.business !== event.id) return;
+    if (event.is_enabled && data.business === event.id) return;
+    if (event.is_enabled && data.revokedBusiness === event.id && event.date <= data.businessDate) return;
     tx.update(doc, { business: event.is_enabled ? event.id : null, businessDate: event.date,
-      seenBusiness: null, creditFormat: null });
+      revokedBusiness: event.is_enabled ? null : event.id, seenBusiness: null, creditFormat: null });
+  });
+}
+
+async function verifySource(db: Firestore, token: string, key: string, sender: number) {
+  const doc = ownerDoc(db);
+  const saved = (await doc.get()).data();
+  if (!saved?.owner || saved.connected !== digest(token) ||
+      (saved.humoId && saved.humoId !== sender)) return false;
+  if (saved.business === key && saved.seenBusiness === key && saved.humoId === sender) return true;
+  const info = saved.business === key ? null : await telegram(token, 'getBusinessConnection', {
+    business_connection_id: key,
+  });
+  return db.runTransaction(async tx => {
+    const current = (await tx.get(doc)).data();
+    if (current?.owner !== saved.owner || current?.connected !== digest(token) ||
+        (current.humoId && current.humoId !== sender)) return false;
+    if (current.business !== key) {
+      if (!belongsToOwner(info, key, current.owner) || !info.is_enabled ||
+          info.date < (current.businessDate || 0) ||
+          (current.revokedBusiness === key && info.date <= current.businessDate)) return false;
+      tx.update(doc, {business: key, businessDate: info.date, revokedBusiness: null, creditFormat: null});
+    }
+    tx.update(doc, {seenBusiness: key, humoId: sender});
+    return true;
   });
 }
 
 export async function bankMessage(db: Firestore, token: string, message: any) {
   const key = message?.business_connection_id;
-  if (!key || !isHumo(message) || message.sender_business_bot || message.edit_date ||
+  if (typeof key !== 'string' || !isHumo(message) || message.sender_business_bot || message.edit_date ||
       typeof message.text !== 'string' || !Number.isSafeInteger(message.date) ||
       Math.abs(Date.now()/1000 - message.date) > 600) return;
+  if (!await verifySource(db, token, key, message.from.id)) return;
   const doc = ownerDoc(db);
-  const data = (await doc.get()).data();
-  if (data?.connected !== digest(token) || !data?.owner || key !== data.business ||
-      (data.humoId && data.humoId !== message.from.id)) return;
-  if (data.seenBusiness !== key) await doc.update({seenBusiness: key, humoId: message.from.id});
   const fields = parseEvidence(message.text, 'credit');
   if (!fields) {
     if (/KIRIM|TUSHUM|TO[’‘ʻʼ'`]LDIRISH|ЗАЧИСЛЕНИЕ|ПОПОЛНЕНИЕ|КИРИМ|CREDIT/i.test(message.text))
@@ -91,7 +130,7 @@ export async function customerMessage(db: Firestore, token: string, message: any
     return s.ref;
   });
   if (!ref) {
-    if (ref === null) await send('Saytdagi buyurtmangizdan «Chekni yuborish» havolasini oching.');
+    if (ref === null) await send('Saytdagi buyurtmangizdan «Chekni InfoPul’ga yuborish» havolasini oching.');
     else await send('Chek avval tekshirilgan yoki urinishlar tugagan. Operator bilan bog‘laning.');
     return true;
   }

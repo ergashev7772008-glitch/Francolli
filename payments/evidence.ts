@@ -2,7 +2,7 @@
 export interface Evidence {
   amount: number;
   last4: string;
-  minute?: number;
+  minute: number;
   rrn?: string;
   reference?: string;
 }
@@ -40,7 +40,11 @@ export function parseEvidence(text: string, source: 'credit' | 'receipt'): Evide
   }
   for (const raw of lines) {
     if (topUp && /^(?:💰|📍)/u.test(raw)) continue;
-    const line = raw.replace(/^[💳💰✅🟢📥📩💵🗓📅🕐-🕧⏰🕰\uFE0F\s]+/u,'').replace(/^➕\uFE0F?\s*/u, '+');
+    let line = raw.replace(/^[💳💰✅🟢📥📩💵🗓📅🕐-🕧⏰🕰\uFE0F\s]+/u,'').replace(/^➕\uFE0F?\s*/u, '+');
+    // Tesseract sometimes reads lowercase q as g. Only normalize the
+    // recipient label. Never guess digits or alter a bank notification.
+    if (source === 'receipt')
+      line = line.replace(/^QABUL [QG]ILUVCHI(?: KARTASI)?(?=[:= \t]|$)/, 'QABUL QILUVCHI');
     if (!line) continue;
     const income = source === 'credit' && credit.test(line);
     if (income && !line.replace(credit, '')) {
@@ -69,9 +73,8 @@ export function parseEvidence(text: string, source: 'credit' | 'receipt'): Evide
         !/^(?:(?:SANA|VAQT|ДАТА|ВРЕМЯ|DATE|TIME)\s*:?\s*)?[\d.:/ ,\-]+$/.test(line)) return null;
   }
   const minute = paymentMinute(body);
-  const legacy = rrns.length === 1 && (source === 'receipt' || refs.length === 1);
   if (amounts.length !== 1 || amounts[0] <= 0 || cards.length !== 1 || rrns.length > 1 ||
-      refs.length > 1 || (minute === undefined && !legacy)) return null;
-  return {amount: amounts[0], last4: cards[0], ...(minute !== undefined ? {minute} : {}),
+      refs.length > 1 || minute === undefined) return null;
+  return {amount: amounts[0], last4: cards[0], minute,
     ...(rrns.length ? {rrn: rrns[0]} : {}), ...(refs.length ? {reference: refs[0]} : {})};
 }

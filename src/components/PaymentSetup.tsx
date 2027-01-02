@@ -4,7 +4,7 @@ import { ExternalLink } from 'lucide-react';
 import type { Lang } from '../i18n/translations';
 
 const messages: Record<string, [string, string]> = {
-  setup: ['Firestore bazasiga ulanish ishlayapti. «Botni ulash» tugmasini bosing.', 'Связь с Firestore установлена. Нажмите «Подключить бота».'],
+  setup: ['«InfoPul’ni saytga ulash» tugmasini bosing.', 'Нажмите «Подключить InfoPul к сайту».'],
   verify: ['Admin panel ochiq, ammo to‘lov xizmati sessiyani tekshira olmadi. Holatni qayta tekshiring.', 'Сеанс активен, но платёжный сервис не смог его подтвердить. Проверьте статус ещё раз.'],
   auth: ['Admin sessiyasini tasdiqlab bo‘lmadi. Sahifani yangilab, Google orqali qayta kiring.', 'Не удалось подтвердить сеанс администратора. Обновите страницу и войдите через Google.'],
   hook_check: ['Telegram xabarlarni saytga yetkazishini tekshirib bo‘lmadi.', 'Не удалось проверить доставку сообщений из Telegram.'],
@@ -17,18 +17,18 @@ const messages: Record<string, [string, string]> = {
   token: ['Vercel’da INFOPUL_BOT_TOKEN ni saqlang va qayta joylang.', 'Добавьте INFOPUL_BOT_TOKEN в Vercel и выполните повторное развёртывание.'],
   wrong_bot: ['Token @infopul_bot ga tegishli emas.', 'Токен другого бота. Нужен @infopul_bot.'],
   existing_hook: ['Bot boshqa saytga ulangan. Ulanish o‘zgartirilmadi.', 'Бот подключён к другому сайту. Подключение сохранено.'],
-  pair: ['Telegram’da Start tugmasini bosing. Havola faqat siz uchun, 5 daqiqa amal qiladi. So‘ng holatni tekshiring.', 'Нажмите Start в Telegram. Личная ссылка действует 5 минут. Затем проверьте статус.'],
+  pair: ['HUMO xabarlari keladigan Telegram hisobida InfoPul’ni oching va Start tugmasini bosing. 5 daqiqalik havolani hech kimga bermang. So‘ng saytga qayting.', 'Откройте InfoPul в аккаунте с уведомлениями HUMO, нажмите Start и вернитесь на сайт. Личная ссылка действует 5 минут.'],
   linked: ['Bot do‘konga ulangan. «Holatni tekshirish» tugmasini bosing.', 'Бот привязан к магазину. Нажмите «Проверить статус».'],
-  hook_missing: ['Saytga xabar yetkazish sozlamalari to‘liq emas. «Botni ulash» tugmasini bosing.', 'Доставка сообщений не настроена. Нажмите «Подключить бота».'],
+  hook_missing: ['Saytga xabar yetkazish sozlamalari to‘liq emas. «InfoPul’ni saytga ulash» tugmasini bosing.', 'Доставка сообщений не настроена. Нажмите «Подключить InfoPul к сайту».'],
   delivery_pending: ['Telegram xabarlarni saytga yetkaza olmadi. Bir daqiqadan so‘ng holatni yana tekshiring.', 'Telegram не смог доставить сообщения. Проверьте статус через минуту.'],
-  automation: ['Bot do‘konga ulangan. Telegram → Настройки → Изм. → Автоматизация чатов bo‘limida @infopul_bot uchun faqat @HUMOcardbot chatini tanlab, saqlang. Ikkala botni ham bitta Telegram hisobida oching.', 'Бот привязан к магазину. В настройках Telegram выберите Изм. → Автоматизация чатов. Дайте @infopul_bot доступ только к @HUMOcardbot и сохраните. Используйте один аккаунт для обоих ботов.'],
-  waiting: ['Telegram hisobi ulangan. HUMO’dan yangi matnli javob kutilmoqda. HUMO menyusidan ma’lumot beruvchi tugmani bosing. Javob kelgach, holatni yana tekshiring. Pul o‘tkazish shart emas.', 'Аккаунт Telegram подключён. Нажмите информационную кнопку в меню HUMO. После нового текстового ответа проверьте статус ещё раз. Перевод не нужен.'],
-  seen: ['HUMO xabari keldi. Kirim formati hali tekshirilmadi. Avtomatik tasdiqlash uchun kirimda sana, vaqt, summa va kartaning oxirgi 4 raqami bo‘lishi kerak.', 'Сообщение HUMO получено. Формат зачисления ещё не проверен. Для подтверждения нужны дата, время, сумма и последние 4 цифры карты.'],
+  revoked: ['Telegram’da InfoPul ruxsati bekor qilingan. Ruxsatni tiklagach, holatni qayta tekshiring.', 'Доступ InfoPul в Telegram отозван. Восстановите доступ и проверьте статус.'],
+  incomplete: ['InfoPul’ni saytga ulash tugmasini bosib, yangi havola oling.', 'Нажмите «Подключить InfoPul к сайту», чтобы получить новую ссылку.'],
+  unavailable: ['Karta orqali to‘lov vaqtincha yopiq. InfoPul ulanishini tekshiring.', 'Оплата картой временно недоступна. Проверьте подключение InfoPul.'],
   format: ['HUMO xabari keldi. Kirim formatini tanib bo‘lmadi. Sana, vaqt, summa va kartaning oxirgi 4 raqami borligini tekshiring.', 'Сообщение HUMO получено. Формат зачисления не распознан. Проверьте дату, время, сумму и последние 4 цифры карты.'],
   card: ['To‘lovni yoqish uchun pul tushadigan HUMO kartaning oxirgi 4 raqamini saqlang.', 'Сохраните последние 4 цифры карты HUMO для приёма платежей.'],
   card_digits: ['Faqat oxirgi 4 raqamni kiriting.', 'Укажите только последние 4 цифры.'],
   card_env: ['Vercel’da HUMO_LAST4 qiymatini tekshiring. Oxirgi 4 raqamni kiriting va qayta joylang.', 'Проверьте HUMO_LAST4 в Vercel. Укажите последние 4 цифры и выполните развёртывание.'],
-  active: ['Karta orqali to‘lov yoqilgan. Birinchi kirim xabari hali tekshirilmagan.', 'Приём платежей включён. Первое зачисление ещё не проверено.'],
+  active: ['InfoPul ulangan. Birinchi kirim xabari hali kelmadi. Buyurtma faqat chek va kirim mos kelganda tasdiqlanadi.', 'InfoPul подключён. Ожидаем первое зачисление. Заказ подтвердится только при совпадении чека и зачисления.'],
   ready: ['HUMO kirim formati tanildi. Chek qabul qilish yoqildi.', 'Формат зачисления HUMO распознан. Приём чеков включён.'],
   telegram: ['Telegram so‘rovni rad etdi. Birozdan so‘ng qayta urinib ko‘ring.', 'Telegram отклонил запрос. Повторите позже.'],
   telegram_network: ['Telegram javob bermadi. Holatni qayta tekshiring.', 'Telegram не отвечает. Проверьте статус ещё раз.'],
@@ -117,17 +117,16 @@ export function PaymentSetup({ token, lang, onSessionExpired }: {
         setHttpCode(data.code);
         return setState(data.error);
       }
-      if (action === 'status' && data.state === 'linked') {
+      if (data.state === 'linked') {
         setLink('');
         setCard({last4: data.last4 || '', locked: !!data.cardLocked});
         setDraft(data.last4 || '');
         setWarning(data.warning || '');
         setSaved(!!initial || !!data.warning);
-        if (!data.business) return setState('automation');
-        if (!data.seen) return setState('waiting');
-        if (data.creditFormat === 'unrecognized') return setState('format');
+        if (data.revoked) return setState('revoked');
         if (!data.last4) return setState(data.cardLocked ? 'card_env' : 'card');
-        if (!data.available) return setState('waiting');
+        if (data.warning || !data.available) return setState('unavailable');
+        if (data.creditFormat === 'unrecognized') return setState('format');
         return setState(data.creditFormat === 'recognized' ? 'ready' : 'active');
       }
       setCard(null);
@@ -172,15 +171,31 @@ export function PaymentSetup({ token, lang, onSessionExpired }: {
     return () => controller.abort();
   }, [run]);
 
+  useEffect(() => {
+    if (!link || pending || state !== 'pair') return;
+    let timer = 0;
+    const onReturn = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(() => void run('status'), 500);
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [link, pending, run, state]);
+
   return (
     <section className="mt-6 max-w-3xl border border-stone-200 bg-white p-5 sm:p-6">
       <h2 className="font-display text-xl text-stone-950">@infopul_bot · HUMO</h2>
       <p className="mt-2 text-sm text-stone-700">
-        {ru ? 'Для чеков нужен доступ только к чату @HUMOcardbot.' : 'Chekni tekshirish uchun faqat @HUMOcardbot chatiga ruxsat bering.'}
+        {ru ? 'InfoPul сравнивает дату, время, сумму и последние 4 цифры карты в чеке и уведомлении HUMO. При совпадении заказ подтвердится автоматически.' : 'InfoPul chekdagi sana, vaqt, summa va kartaning oxirgi 4 raqamini HUMO kirimi bilan solishtiradi. Mos kelsa, buyurtma avtomatik tasdiqlanadi.'}
       </p>
       <div className="mt-4 flex flex-wrap gap-2 text-sm">
         <button type="button" disabled={pending} className="min-h-11 bg-stone-950 px-4 text-white disabled:opacity-50" onClick={() => run('connect')}>
-          {ru ? 'Подключить бота' : 'Botni ulash'}
+          {ru ? 'Подключить InfoPul к сайту' : 'InfoPul’ni saytga ulash'}
         </button>
         <button type="button" disabled={pending} className="min-h-11 border border-stone-300 px-4 disabled:opacity-50" onClick={() => run('status')}>
           {ru ? 'Проверить статус' : 'Holatni tekshirish'}
@@ -191,7 +206,7 @@ export function PaymentSetup({ token, lang, onSessionExpired }: {
       </p>}
       <p role="status" className="mt-3 text-sm leading-6 text-stone-800">
         {!pending && saved && <span className="block font-semibold">{ru ? 'Последние данные сайта' : 'Saytdagi oxirgi ma’lumot'}</span>}
-        {pending ? (ru ? 'Проверяем…' : 'Tekshirilmoqda…') : (state && (messages[state] || messages.service)[ru ? 1 : 0])}
+        {pending ? (ru ? 'Проверяем…' : 'Tekshirilmoqda…') : (state && (state === 'pair' && !link ? messages.incomplete : messages[state] || messages.service)[ru ? 1 : 0])}
         {!pending && httpCode && <span className="block text-xs">HTTP {httpCode}</span>}
       </p>
       {card && <div className="mt-4 border-t border-stone-200 pt-4 text-sm">
@@ -219,12 +234,8 @@ export function PaymentSetup({ token, lang, onSessionExpired }: {
           {ru ? 'Настройки Vercel' : 'Vercel sozlamalarini ochish'} <ExternalLink size={16}/>
         </a>}
       {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-orange-800">
-        {ru ? 'Открыть Telegram' : 'Telegramni ochish'} <ExternalLink size={16}/>
+        {ru ? 'Открыть InfoPul в Telegram' : 'Telegram’da InfoPul’ni ochish'} <ExternalLink size={16}/>
       </a>}
-      {!pending && !warning && state === 'waiting' &&
-        <a href="https://t.me/HUMOcardbot" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-orange-800">
-          {ru ? 'Открыть HUMO' : 'HUMO chatini ochish'} <ExternalLink size={16}/>
-        </a>}
     </section>
   );
 }

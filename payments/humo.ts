@@ -1,6 +1,6 @@
 import type { DocumentData } from 'firebase-admin/firestore';
 import { digest } from './owner.js';
-import { hookUrl, telegram, TelegramError, updates } from './telegram.js';
+import { bot, hookUrl, telegram, TelegramError, updates } from './telegram.js';
 
 export function isHumo(message: any) {
   const from = message?.from;
@@ -34,4 +34,17 @@ async function webhookStatus(token: string) {
 export async function status(owner: DocumentData | undefined, token: string) {
   const state = savedState(owner, token);
   return state === 'linked' ? webhookStatus(token) : state;
+}
+
+// Coalesce storefront checks. Order creation always rechecks the live webhook.
+let health: {key: string; expires: number; online: Promise<boolean>} | undefined;
+export function infoPulOnline(token: string) {
+  const key = digest(token);
+  if (!health || health.key !== key || health.expires < Date.now()) {
+    const online = Promise.all([telegram(token, 'getMe'), webhookStatus(token)])
+      .then(([account, state]) => account?.username?.toLowerCase() === bot && state === 'linked')
+      .catch(() => false);
+    health = {key, expires: Date.now() + 15000, online};
+  }
+  return health.online;
 }
