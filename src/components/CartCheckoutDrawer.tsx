@@ -1,4 +1,4 @@
-import {ReceiptPanel, requestPayment, restoreTicket, storageKey, type Ticket} from './ReceiptPanel';
+import {ReceiptPanel, infoPulLink, requestPayment, restoreTicket, storageKey, type Ticket} from './ReceiptPanel';
 import { useCallback, useEffect, useState } from 'react';
 import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import {
@@ -183,10 +183,14 @@ export function CartCheckoutDrawer({
           address: cleanAddress, note: cleanNote, deliveryLat, deliveryLng, totalAmount,
           items: items.map(({productId, size, colorName, quantity}) => ({productId, size, colorName, quantity})),
         });
-        const next = {...data, items: items.map(({key,quantity}) => ({key,quantity}))};
+        const url = infoPulLink(data);
+        const next: Ticket = {orderNumber:data.orderNumber, key:data.key, last4:data.last4, totalAmount:data.totalAmount, items: items.map(({key,quantity}) => ({key,quantity}))};
         try { sessionStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* private mode */ }
         setShowTicket(true);
         setTicket(next);
+        // Same-tab navigation survives popup blockers. The saved ticket and
+        // manual link keep checkout resumable after returning from Telegram.
+        try { window.location.assign(url); } catch { /* the manual link is visible */ }
         return;
       }
       const orderNumber = `FRC-${Date.now().toString().slice(-6)}`;
@@ -268,7 +272,7 @@ export function CartCheckoutDrawer({
         return;
       }
       // The server has already accepted the order. A failed backup must not cause a second order.
-      await batch.commit().catch(() => console.warn('Order backup unavailable'));
+      void batch.commit().catch(() => console.warn('Order backup unavailable'));
       setConfirmedOrder({ orderNumber, totalAmount, itemCount });
       setNote('');
       setDeliveryLat(undefined);
@@ -622,13 +626,15 @@ export function CartCheckoutDrawer({
                   <p role="status" className="mt-2 text-xs leading-5 text-stone-600">
                     {ticket
                       ? (lang === 'ru' ? 'Откройте текущий платёж вверху корзины.' : 'Joriy karta to‘lovini savat tepasidan tekshiring.')
+                      : paymentMethod === 'cash' && receiptAvailable
+                        ? (lang === 'ru' ? 'Оплатите заказ курьеру при получении.' : 'Buyurtmani olganda kuryerga naqd pul bering.')
                       : receiptAvailable === null
                         ? (lang === 'ru' ? 'Проверяем доступность оплаты картой…' : 'Karta orqali to‘lov imkoniyati tekshirilmoqda…')
                         : !receiptAvailable
                           ? (lang === 'ru' ? 'Оплата картой временно недоступна.' : 'Karta orqali to‘lov vaqtincha ishlamayapti.')
                           : (lang === 'ru'
-                            ? 'Отправьте чек в @infopul_bot. Заказ подтвердится автоматически, когда данные чека совпадут с зачислением HUMO.'
-                            : 'Chekni Telegram’da @infopul_bot ga yuboring. Chek va HUMO kirimi mos kelsa, buyurtma avtomatik tasdiqlanadi.')}
+                            ? 'Кнопка «Оплатить» откроет @infopul_bot. Заказ примем после проверки чека и зачисления HUMO.'
+                            : '«To‘lov qilish» tugmasi @infopul_bot ni ochadi. Chek va HUMO kirimi mos kelsa, buyurtma qabul qilinadi.')}
                   </p>
                   {!ticket && receiptAvailable === false && (
                     <button type="button" className="min-h-10 text-sm underline"
@@ -702,7 +708,7 @@ export function CartCheckoutDrawer({
               {submitting ? t.cart.submitSending
                 : paymentMethod === 'cash' ? t.cart.submitConfirm
                 : ticket ? (lang === 'ru' ? 'Проверить оплату' : 'To‘lovni tekshirish')
-                : (lang === 'ru' ? 'Перейти к оплате' : 'To‘lovga o‘tish')}
+                : (lang === 'ru' ? 'Оплатить' : 'To‘lov qilish')}
             </button>
           </div>
         )}

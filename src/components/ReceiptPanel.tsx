@@ -12,6 +12,12 @@ export interface Ticket {
   items: {key: string; quantity: number}[];
 }
 
+export function infoPulLink(ticket: Pick<Ticket, 'orderNumber' | 'key'>) {
+  if (!/^FRC-[A-F0-9]{12}$/.test(ticket.orderNumber) || !/^[a-f0-9]{40}$/.test(ticket.key))
+    throw new Error('payment');
+  return 'https://t.me/infopul_bot?start=' + ticket.orderNumber + '_' + ticket.key;
+}
+
 export function restoreTicket(): Ticket | null {
   try {
     const data = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
@@ -32,10 +38,11 @@ export async function requestPayment(body: object) {
   return res.json();
 }
 const states: Record<string, [string, string]> = {
-  awaiting: ['Chek kutilmoqda', 'Ожидаем чек'],
-  checking: ['InfoPul chekni oldi. HUMO kirimi kutilmoqda.', 'InfoPul получил чек. Ожидаем зачисление HUMO.'],
+  awaiting: ['Chek kutilmoqda. Buyurtma hali qabul qilinmadi.', 'Ожидаем чек. Заказ ещё не принят.'],
+  checking: ['Chek olindi. HUMO’da mos kirim hali ko‘rinmadi. Buyurtma tasdiqlanmadi.', 'InfoPul получил чек. Ожидаем зачисление HUMO.'],
+  unpaid: ['HUMO’da mos kirim topilmadi. Tizimda «Siz hali to‘lov qilganingiz yo‘q» deb ko‘rsatilmoqda. Buyurtma qabul qilinmadi. Pul yechilgan bo‘lsa, operatorga murojaat qiling.', 'В HUMO нет совпадающего зачисления. Заказ не принят. Если деньги списались, свяжитесь с оператором.'],
   review: ['Chek tasdiqlanmadi. Operator bilan bog‘laning.', 'Чек не подтверждён. Свяжитесь с оператором.'],
-  paid: ['To‘lov tasdiqlandi. Buyurtma yetkazish navbatida.', 'Оплата подтверждена. Заказ в очереди на доставку.'],
+  paid: ['To‘lov tasdiqlandi. Buyurtmangiz qabul qilindi.', 'Оплата подтверждена. Заказ принят.'],
   expired: ['Havola eskirdi. Operator bilan bog‘laning.', 'Ссылка истекла. Свяжитесь с оператором.'],
   offline: ['Holatni tekshirib bo‘lmadi. Yana urinamiz.', 'Не удалось проверить статус. Повторяем попытку.'],
 };
@@ -67,10 +74,12 @@ export function ReceiptPanel({ticket, lang, phone, paid, close}: {
     };
     void refresh();
     document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
     return () => {
       stopped = true;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', refresh);
     };
   }, [ticket, paid]);
   return <section className="space-y-5">
@@ -81,16 +90,16 @@ export function ReceiptPanel({ticket, lang, phone, paid, close}: {
     </p>
     {state !== 'paid' && <>
       {state === 'awaiting' && <p className="text-sm leading-6">
-        {ru ? 'Уточните реквизиты у оператора. Последние цифры карты' : 'Karta ma’lumotlarini operatordan oling. Karta oxiri'} <b>•••• {ticket.last4}</b>.
-        {ru ? ' Отправьте @infopul_bot фото чека с датой, временем, суммой и последними 4 цифрами карты получателя. Код заказа не нужен.'
-          : ' @infopul_bot ga sana, vaqt, summa va qabul qiluvchi kartaning oxirgi 4 raqami ko‘rinadigan chek rasmini yuboring. Buyurtma kodi kerak emas.'}
+        {ru ? 'Откройте @infopul_bot и нажмите «Старт». Карта получателя' : 'Telegram’da @infopul_bot ni ochib, «Start»ni bosing. Qabul qiluvchi karta'} <b>•••• {ticket.last4}</b>.
+        {ru ? ' После перевода отправьте боту фото чека. Без чека заказ не принимается.'
+          : ' To‘lovdan so‘ng chekni botga yuboring. Cheksiz to‘lov qabul qilinmaydi.'}
       </p>}
       <p className="text-sm leading-6">{ru ? 'Если вы уже перевели деньги, не платите повторно.' : 'Pul o‘tkazgan bo‘lsangiz, qayta to‘lamang.'}</p>
       {state !== 'expired' && <a target="_blank" rel="noreferrer"
-        href={'https://t.me/infopul_bot?start=' + ticket.orderNumber + '_' + ticket.key}
+        href={infoPulLink(ticket)}
         className="block bg-stone-950 px-4 py-4 text-center text-sm font-semibold text-white">
         {state === 'checking' ? (ru ? 'Открыть Telegram' : 'Telegramga qaytish') :
-          (ru ? 'Отправить чек в InfoPul' : 'Chekni InfoPul’ga yuborish')}
+          (ru ? 'Открыть InfoPul' : 'InfoPul’ni ochish')}
       </a>}
       <a className="block text-center text-sm underline" href={'tel:'+phone.replace(/[^+0-9]/g,'')}>{ru ? 'Оператор' : 'Operator'} · {phone}</a>
     </>}

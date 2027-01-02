@@ -1,4 +1,4 @@
-import { recipientPublicKey } from '../payments/recipient.js';
+import { recipientFor } from '../payments/recipient.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getAdminDb, paymentFailure } from '../src/firebase-admin.js';
 import { site, trusted, TelegramError } from '../payments/telegram.js';
@@ -33,7 +33,6 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
     }
     if (req.headers.origin !== site) return reply(403, {error: 'auth'});
     const action = req.body?.action;
-    if (action === 'recipientKey' && token) return reply(200, {publicKey: await recipientPublicKey(token)});
     if (action === 'available' || action === 'create' || action === 'track') {
       if (!token && action !== 'track') return reply(action === 'available' ? 200 : 503, {available: false});
       const adminDb = getAdminDb();
@@ -43,7 +42,7 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
       }
       const owner = (await ownerDoc(adminDb).get()).data();
       const last4 = configuredCard || owner?.cardLast4 || '';
-      const available = ready(owner, token, last4);
+      const available = ready(owner, token, last4) && !!await recipientFor(token, last4);
       if (action === 'available') {
         const infopul = await infoPulOnline(token);
         return reply(200, {available: available && infopul, infopul});
@@ -106,13 +105,15 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
         const state = savedState(owner, token);
         if (state !== 'linked') return reply(200, {state});
         const last4 = configuredCard || owner?.cardLast4 || '';
+        const mismatch = !!last4 && !await recipientFor(token, last4);
         const snapshot = {
+          ...(mismatch && {recipientMismatch:true}),
           cardLocked: Boolean(configuredCard),
           last4: typeof last4 === 'string' && /^\d{4}$/.test(last4) ? last4 : '',
           state, business: !!owner?.business, creditFormat: owner?.creditFormat || null,
           ...(owner?.business === null && {revoked:true}),
           seen: !!owner?.business && owner.seenBusiness === owner.business,
-          available: ready(owner, token, last4),
+          available: !mismatch && ready(owner, token, last4),
         };
         if (action === 'connect') return reply(200, {...snapshot, linked:true});
         if (action === 'probe' || req.body.savedOnly === true) return reply(200, snapshot);

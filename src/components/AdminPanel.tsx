@@ -786,7 +786,8 @@ export function AdminPanel({
   const totalRevenue = orders
     .filter((o) => !o.receiptState && o.status !== 'cancelled')
     .reduce((sum, o) => sum + o.totalAmount, 0);
-  const pendingCount = orders.filter((o) => o.status === 'pending').length;
+  const orderCount = orders.filter(o => !o.receiptState).length;
+  const pendingCount = orders.filter((o) => !o.receiptState && o.status === 'pending').length;
 
   return (
     <section className="bg-[#FAF9F7] py-8 sm:py-10">
@@ -851,7 +852,7 @@ export function AdminPanel({
               {lang === 'ru' ? 'Всего заказов' : 'Jami buyurtmalar'}
             </p>
             <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-stone-950">
-              {orders.length}
+              {orderCount}
             </p>
           </div>
           <div className="border border-stone-200 bg-white p-4">

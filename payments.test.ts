@@ -179,6 +179,10 @@ test('InfoPul recovers an existing owner connection and publishes one confirmed,
   const real = {id:'prior', is_enabled:true, user:{id:101}, user_chat_id:101, date:10};
   let connectionInfo = real;
   const conversations: number[] = [];
+  const messages: any[] = [], stickers: any[] = [];
+  const sample = {card: '9860000000000123', holder:'Test Recipient'};
+  process.env.HUMO_RECIPIENT_JSON = JSON.stringify(sample);
+  t.after(() => {delete process.env.HUMO_RECIPIENT_JSON;});
   let lookups = 0;
   globalThis.fetch = async (url, opts) => {
     const method = String(url).split('/').pop();
@@ -188,7 +192,8 @@ test('InfoPul recovers an existing owner connection and publishes one confirmed,
       case 'getMe': result = {username:'infopul_bot'}; break;
       case 'getWebhookInfo': result = {url:hookUrl}; break;
       case 'setWebhook': assert.equal(body.secret_token,hookSecret(token)); break;
-      case 'sendMessage': conversations.push(body.chat_id); break;
+      case 'sendMessage': conversations.push(body.chat_id); messages.push(body); break;
+      case 'sendSticker': stickers.push(body); break;
       case 'getBusinessConnection':
         assert.deepEqual(body,{business_connection_id:'prior'});
         lookups++;
@@ -209,6 +214,21 @@ test('InfoPul recovers an existing owner connection and publishes one confirmed,
   const state = async () => (await track(db,ticket.orderNumber,ticket.key))?.state;
   const buyer = direct(102,ticket.url);
   await infoPulUpdate(db,token,{message:buyer});
+  assert.ok(messages.at(-1).text.includes(sample.holder));
+  assert.ok(messages.at(-1).text.includes('275 000'));
+  assert.ok(messages.at(-1).text.includes('Cheksiz to‘lov qabul qilinmaydi'));
+  assert.equal(messages.at(-1).reply_markup.inline_keyboard[0][0].copy_text.text, sample.card);
+  assert.equal(stickers.length, 1);
+  assert.equal(stickers[0].chat_id, 102);
+  assert.ok(stickers[0].sticker.endsWith('infopul-receipt.webp'));
+  assert.ok(!JSON.stringify(ticket).includes(sample.card));
+  assert.ok(!JSON.stringify((await transfer(db,ticket.orderNumber).get()).data()).includes(sample.card));
+  const check = () => infoPulUpdate(db,token,{message:{...buyer,text:'/status'}});
+  await check();
+  assert.match(messages.at(-1).text,/Siz hali to‘lov qilganingiz yo‘q/);
+  await infoPulUpdate(db,token,{message:direct(103,ticket.url)});
+  assert.ok(!messages.at(-1).text.includes(sample.card));
+  assert.equal(stickers.length,1);
   const now = Math.floor(Date.now()/1000);
   const [date,time] = new Date((now+18000)*1000).toISOString().split('T');
   const stamp = time.slice(0,5)+' '+date.split('-').reverse().join('.');
@@ -218,6 +238,9 @@ test('InfoPul recovers an existing owner connection and publishes one confirmed,
   ]};
   await infoPulUpdate(db,token,{message:photo},async () => parseEvidence(receipt,'receipt'));
   assert.equal(await state(),'checking');
+  await check();
+  assert.match(messages.at(-1).text,/tasdiqlanmadi/);
+  assert.ok(!(await paidOrders(db)).length);
   const credit = {...reply,date:now,business_connection_id:real.id,
     text:"🎉 To'ldirish\n➕ 275.000,00 UZS\n📍 PAYNET P2P HUM2HUM>T\n💳 HUMOCARD *0123\n🕓 "+stamp+"\n💰 400.000,77 UZS"};
   await infoPulUpdate(db,token,{business_message:{...credit,forward_origin:{}}});
@@ -229,13 +252,21 @@ test('InfoPul recovers an existing owner connection and publishes one confirmed,
     assert.equal(await state(),'checking');
     assert.equal((await owner.get()).get('business'),undefined);
   }
+  await transfer(db,ticket.orderNumber).update({checkUntil:Date.now()-1});
+  assert.equal(await state(),'unpaid');
+  await check();
+  assert.match(messages.at(-1).text,/Siz hali to‘lov qilganingiz yo‘q/);
+  assert.ok(!(await paidOrders(db)).length);
   connectionInfo = real;
   await infoPulUpdate(db,token,{business_message:credit});
   assert.equal(await state(),'paid');
   assert.equal((await owner.get()).get('seenBusiness'),real.id);
   await infoPulUpdate(db,token,{business_message:credit});
   assert.equal(lookups,5);
-  assert.deepEqual(conversations,[101,102,102,102]);
+  assert.deepEqual(conversations,[101,102,102,103,102,102,102,102]);
+  assert.match(messages.at(-1).text,/qabul qilindi/);
+  await check();
+  assert.match(messages.at(-1).text,/qabul qilindi/);
   assert.deepEqual((await paidOrders(db)).map(o=>o.status),['confirmed']);
   assert.ok(!JSON.stringify((await transfer(db,ticket.orderNumber).get()).data()).includes('PAYNET'));
   await infoPulUpdate(db,token,{business_connection:{...real,is_enabled:false}});
@@ -256,7 +287,9 @@ test('Business owner scope, customer binding, both arrival orders, single paymen
   const token = 'mock2';
   const {digest} = await import('./payments/owner.ts');
   const doc = ownerDoc(db);
-  await doc.set({owner:123,connected:digest(token)});
+  process.env.HUMO_RECIPIENT_JSON = JSON.stringify({card:'9860000000001234',holder:'Test Recipient'});
+  t.after(() => {delete process.env.HUMO_RECIPIENT_JSON;});
+  await doc.set({owner:123,connected:digest(token),cardLast4:'1234'});
   const event = {id:'secretary', user:{id:123},user_chat_id:123,is_enabled:true,date:20};
   await connection(db,token,{...event,user:{id:321},user_chat_id:321});
   assert.ok(!(await doc.get()).get('business'));

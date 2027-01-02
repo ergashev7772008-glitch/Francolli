@@ -26,6 +26,7 @@ const messages: Record<string, [string, string]> = {
   unavailable: ['Karta orqali to‘lov vaqtincha yopiq. InfoPul ulanishini tekshiring.', 'Оплата картой временно недоступна. Проверьте подключение InfoPul.'],
   format: ['HUMO xabari keldi. Kirim formatini tanib bo‘lmadi. Sana, vaqt, summa va kartaning oxirgi 4 raqami borligini tekshiring.', 'Сообщение HUMO получено. Формат зачисления не распознан. Проверьте дату, время, сумму и последние 4 цифры карты.'],
   card: ['To‘lovni yoqish uchun pul tushadigan HUMO kartaning oxirgi 4 raqamini saqlang.', 'Сохраните последние 4 цифры карты HUMO для приёма платежей.'],
+  recipient_mismatch: ['Karta rekvizitlari mos emas. Karta oxirini va Vercel’dagi HUMO_RECIPIENT_JSON sozlamasini tekshiring. To‘lov yopiq.', 'Проверьте последние цифры карты и HUMO_RECIPIENT_JSON в Vercel. Приём платежей приостановлен.'],
   card_digits: ['Faqat oxirgi 4 raqamni kiriting.', 'Укажите только последние 4 цифры.'],
   card_env: ['Vercel’da HUMO_LAST4 qiymatini tekshiring. Oxirgi 4 raqamni kiriting va qayta joylang.', 'Проверьте HUMO_LAST4 в Vercel. Укажите последние 4 цифры и выполните развёртывание.'],
   active: ['InfoPul ulangan. Birinchi kirim xabari hali kelmadi. Buyurtma faqat chek va kirim mos kelganda tasdiqlanadi.', 'InfoPul подключён. Ожидаем первое зачисление. Заказ подтвердится только при совпадении чека и зачисления.'],
@@ -125,6 +126,7 @@ export function PaymentSetup({ token, lang, onSessionExpired }: {
         setSaved(!!initial || !!data.warning);
         if (data.revoked) return setState('revoked');
         if (!data.last4) return setState(data.cardLocked ? 'card_env' : 'card');
+        if (data.recipientMismatch) return setState('recipient_mismatch');
         if (data.warning || !data.available) return setState('unavailable');
         if (data.creditFormat === 'unrecognized') return setState('format');
         return setState(data.creditFormat === 'recognized' ? 'ready' : 'active');

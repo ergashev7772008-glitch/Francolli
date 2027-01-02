@@ -19,6 +19,7 @@ test('only authenticated admins can read the saved Telegram state during API fai
     FIREBASE_PRIVATE_KEY: generateKeyPairSync('rsa', {modulusLength:2048}).privateKey
       .export({format:'pem',type:'pkcs8'}).toString(),
   });
+  process.env.HUMO_RECIPIENT_JSON = JSON.stringify({card:'9860000000000123',holder:'Test Only'});
   const db = getAdminDb();
   t.after(async () => { globalThis.fetch = original; await db.terminate(); });
   await ownerDoc(db).set({owner: 77, connected: digest(token), business: 'private',
@@ -76,6 +77,9 @@ test('only authenticated admins can read the saved Telegram state during API fai
   await ownerDoc(db).update({business:'private',seenBusiness:'private'});
   process.env.HUMO_LAST4='7890';
   assert.equal((await save('1234')).code,409);
+  assert.deepEqual(await send('status',true), {code:200,body:{...snapshot,last4:'7890',available:false,cardLocked:true,recipientMismatch:true}});
+  assert.equal((await send('create',false,'')).code,503);
+  process.env.HUMO_RECIPIENT_JSON = JSON.stringify({card:'9860000000007890',holder:'Test Only'});
   assert.deepEqual(await send('status',true), {code:200,body:{...snapshot,last4:'7890',available:true,cardLocked:true}});
   delete process.env.HUMO_LAST4;
   assert.equal((await save('')).code,200);

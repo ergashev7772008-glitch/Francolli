@@ -6,6 +6,7 @@ import { bot } from './telegram.js';
 import type { Evidence } from './evidence.js';
 
 const life = 24 * 60 * 60 * 1000;
+const creditWindow = 11 * 60 * 1000;
 const orders = 'francolliTransfers';
 export const validReference = (id: unknown): id is string => typeof id === 'string' && /^FRC-[0-9A-F]{12}$/.test(id);
 export const transfer = (db: Firestore, id: string) => {
@@ -32,11 +33,19 @@ export async function createTransfer(db: Firestore, details: ReturnType<typeof q
     last4, url: 'https://t.me/' + bot + '?start=' + orderNumber + '_' + key };
 }
 
+// A late webhook can still confirm the transfer. This is a display state only.
+export function customerState(data: DocumentData) {
+  if (data.state === 'paid') return 'paid';
+  if (Date.now() > data.expires) return 'expired';
+  if (data.state === 'checking' && !data.credit && data.checkUntil <= Date.now()) return 'unpaid';
+  return data.state;
+}
+
 export async function track(db: Firestore, id: string, key: string) {
   if (!validReference(id) || typeof key !== 'string' || !/^[a-f0-9]{40}$/.test(key)) return null;
   const data = (await transfer(db, id).get()).data();
   if (!data || data.keyHash !== digest(key)) return null;
-  return {state: data.state === 'paid' ? 'paid' : Date.now() > data.expires ? 'expired' : data.state};
+  return {state: customerState(data)};
 }
 
 type Source = {time: number; customer?: number; connection?: string; sender?: number; file?: string};
@@ -50,7 +59,7 @@ export async function recordCredit(db: Firestore, evidence: Evidence, source: So
       return null;
     if (!Number.isSafeInteger(evidence.minute) || !Number.isSafeInteger(source.time)) return null;
     const start = evidence.minute * 60000;
-    if (start > source.time * 1000 || source.time * 1000 - start >= 660000) return null;
+    if (start > source.time * 1000 || source.time * 1000 - start >= creditWindow) return null;
     let ref = evidence.reference;
     if (!ref) {
       const end = Math.min(start + 59999, source.time * 1000 + 999);
@@ -101,7 +110,7 @@ async function applyEvidence(db: Firestore, tx: Transaction, ref: string, kind: 
   const rrn = evidence.rrn ? digest('HUMO/' + evidence.rrn) : null;
   const fileHash = bank ? data.fileHash : digest(source.file!);
   const fields = bank ? {credit: minute, creditMinute: minute, creditRrn: rrn}
-    : {receipt: minute, receiptMinute: minute, receiptRrn: rrn, fileHash};
+    : {receipt: minute, receiptMinute: minute, receiptRrn: rrn, fileHash, checkUntil: evidence.minute * 60000 + creditWindow};
   const other = bank ? 'receipt' : 'credit';
   // The complete tuple is mandatory. A matching RRN cannot replace a
   // missing date or time, including on a pre-upgrade pending transfer.

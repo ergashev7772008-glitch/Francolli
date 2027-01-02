@@ -2,9 +2,33 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { parseEvidence } from './evidence.js';
 import { ownerDoc, digest, pair, privateSender } from './owner.js';
 import { isHumo } from './humo.js';
-import { telegram } from './telegram.js';
-import { recordReceipt, recordCredit, transfer, validReference } from './transfers.js';
+import { recipientFor, type Recipient } from './recipient.js';
+import { site, telegram } from './telegram.js';
+import { customerState, recordReceipt, recordCredit, transfer, validReference, ready } from './transfers.js';
 import { readReceipt } from './readReceipt.js';
+
+const paidText = '✅ To‘lov tasdiqlandi. Buyurtmangiz qabul qilindi va yetkazish navbatiga qo‘yildi.';
+const unpaidText = '⚠️ HUMO’da mos kirim topilmadi. Tizimda «Siz hali to‘lov qilganingiz yo‘q» deb ko‘rsatilmoqda. Buyurtma qabul qilinmadi. Agar pul yechilgan bo‘lsa, qayta to‘lamang va operatorga murojaat qiling.';
+const checkingText = '⏳ Chek olindi. HUMO’da mos kirim hali ko‘rinmadi. Buyurtma tasdiqlanmadi. Pul o‘tkazgan bo‘lsangiz, qayta to‘lamang. Holatni tekshirish uchun /status ni bosing.';
+const reviewText = '⚠️ Chekni HUMO kirimi bilan tasdiqlab bo‘lmadi. Buyurtma qabul qilinmadi. Aniqroq chek rasmini yuboring yoki operatorga murojaat qiling. Qayta pul o‘tkazmang.';
+
+function instructions(ref: string, amount: number, recipient: Recipient) {
+  return [
+    '<b>FRANCOLLI · ' + ref + '</b>',
+    'To‘lov summasi <b>' + String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' so‘m</b>',
+    '',
+    '💳 <b>To‘lov uchun karta</b>',
+    '<code>' + recipient.card + '</code>',
+    recipient.holder,
+    '',
+    '❗️ <b>Eslatma</b>',
+    'Cheksiz to‘lov qabul qilinmaydi.',
+    'To‘lovdan so‘ng chek rasmini shu chatga yuboring. Sana, vaqt, summa va qabul qiluvchi kartaning oxirgi 4 raqami ko‘rinsin.',
+    'PIN, SMS kod va o‘z kartangizning to‘liq raqamini yubormang.',
+    'Chek va HUMO kirimi mos kelsa, buyurtma qabul qilinadi. Pul o‘tkazgan bo‘lsangiz, qayta to‘lamang.',
+    'Holatni tekshirish → /status',
+  ].join('\n');
+}
 
 // Telegram delivers both sides to InfoPul. The storefront only reads the
 // result of the bot's transaction and cannot submit a credit or mark it paid.
@@ -80,7 +104,7 @@ export async function bankMessage(db: Firestore, token: string, message: any) {
   });
   if (ref) {
     const customer = (await transfer(db, ref).get()).get('customer');
-    await telegram(token,'sendMessage',{chat_id: customer, text: ref + ' · To‘lov tasdiqlandi. Buyurtma yetkazish navbatida.'});
+    await telegram(token,'sendMessage',{chat_id: customer, text: ref + ' · ' + paidText});
   }
 }
 
@@ -91,8 +115,22 @@ export async function customerMessage(db: Firestore, token: string, message: any
   const start = /^\/start (FRC-[A-F0-9]{12})_([a-f0-9]{40})$/.exec(message.text || '');
   const send = (text: string) => telegram(token, 'sendMessage', {chat_id: user, text});
   const session = db.collection('francolliBotSessions').doc(String(user));
-  if (message.text === '/start') {
-    await send('Francolli. Chek yuborish uchun saytdagi buyurtma havolasidan kiring. PIN va SMS kodini yubormang.');
+  if (message.text === '/start' || message.text === '/status') {
+    const ref = (await session.get()).get('ref');
+    const data = validReference(ref) ? (await transfer(db, ref).get()).data() : null;
+    if (!data || data.customer !== user) {
+      await send('Francolli savatidan «Karta orqali to‘lov» va «To‘lov qilish»ni tanlang. PIN va SMS kodini yubormang.');
+      return true;
+    }
+    const state = customerState(data);
+    const detail = state === 'paid' ? paidText
+      : state === 'expired' ? 'Havola eskirgan. Pul o‘tkazmang. Operator bilan bog‘laning.'
+      : state === 'unpaid' ? unpaidText
+      : state === 'review' ? reviewText
+      : state === 'checking' ? checkingText
+      : data.credit ? 'Kirim qayd etildi. Chek rasmini shu chatga yuboring. Qayta to‘lamang.'
+      : 'Siz hali to‘lov qilganingiz yo‘q deb ko‘rsatilmoqda. To‘lagan bo‘lsangiz, qayta pul yubormang. Chek rasmini yuboring.';
+    await send(ref + ' · ' + detail);
     return true;
   }
   if (start) {
@@ -101,13 +139,30 @@ export async function customerMessage(db: Firestore, token: string, message: any
       const data = (await tx.get(doc)).data();
       if (!data || data.keyHash !== digest(start[2]) || data.expires < Date.now() ||
           (data.customer && data.customer !== user)) return 'Havola eskirgan yoki boshqa hisobga tegishli.';
-      if (data.state === 'paid') return 'To‘lov allaqachon tasdiqlangan.';
+      if (data.state === 'paid') return paidText;
+      const owner = (await tx.get(ownerDoc(db))).data();
+      const last4 = process.env.HUMO_LAST4?.trim() || owner?.cardLast4;
+      const recipient = last4 === data.last4 && ready(owner, token, last4)
+        ? await recipientFor(token, last4) : null;
+      if (!recipient) return 'Karta orqali to‘lov vaqtincha yopiq. Pul o‘tkazmang. Operator bilan bog‘laning.';
       tx.update(doc, {customer: user});
       tx.set(session, {ref: start[1], startId: message.message_id}, {merge:true});
-      return start[1] + ' · ' + data.order.totalAmount + ' so‘m. Qabul qiluvchi karta oxiri ' +
-        data.last4 + '. Chekni rasm sifatida yuboring. Sana, vaqt, summa va qabul qiluvchi kartaning oxirgi 4 raqami ko‘rinsin. Karta to‘liq raqami, PIN va SMS kodini yubormang.';
+      if (customerState(data) === 'unpaid') return unpaidText;
+      if (data.state === 'checking') return checkingText;
+      if (data.state === 'review') return reviewText;
+      if (data.credit) return 'Kirim qayd etildi. Chek rasmini yuboring. Qayta to‘lamang.';
+      return {text: instructions(start[1], data.order.totalAmount, recipient), card: recipient.card};
     });
-    await send(prompt);
+    if (typeof prompt === 'string') await send(prompt);
+    else {
+      await telegram(token, 'sendMessage', {
+        chat_id:user, text:prompt.text, parse_mode:'HTML', protect_content:true,
+        reply_markup:{inline_keyboard:[[{text:'Karta raqamini nusxalash',copy_text:{text:prompt.card}}]]},
+      });
+      // The warning stays in the text even when Telegram cannot fetch the sticker.
+      await telegram(token, 'sendSticker', {chat_id:user, sticker:site+'/infopul-receipt.webp',
+        disable_notification:true}).catch(() => {});
+    }
     return true;
   }
   if (!message.photo && !message.document) return false;
@@ -130,7 +185,7 @@ export async function customerMessage(db: Firestore, token: string, message: any
     return s.ref;
   });
   if (!ref) {
-    if (ref === null) await send('Saytdagi buyurtmangizdan «Chekni InfoPul’ga yuborish» havolasini oching.');
+    if (ref === null) await send('Saytdagi buyurtmangizdan «To‘lov qilish» havolasini oching.');
     else await send('Chek avval tekshirilgan yoki urinishlar tugagan. Operator bilan bog‘laning.');
     return true;
   }
@@ -138,9 +193,10 @@ export async function customerMessage(db: Firestore, token: string, message: any
   const outcome = await recordReceipt(db, ref, fields, {
     customer: user, time: message.date, file: photo.file_unique_id,
   });
-  if (outcome !== 'ignored') await send(ref + ' · ' + (outcome === 'paid' ?
-    'To‘lov tasdiqlandi. Buyurtma yetkazish navbatida.' : outcome === 'checking' ?
-    'Chek o‘qildi. HUMO kirim tasdig‘i kutilmoqda. Qayta pul yubormang.' :
-    'Chekni tasdiqlab bo‘lmadi. Aniqroq rasm yuboring yoki operatorga murojaat qiling. Qayta pul yubormang.'));
+  if (outcome === 'checking') {
+    const latest = (await transfer(db, ref).get()).data();
+    if (!latest || latest.state !== 'checking') return true;
+    await send(ref + ' · ' + (customerState(latest) === 'unpaid' ? unpaidText : checkingText));
+  } else if (outcome !== 'ignored') await send(ref + ' · ' + (outcome === 'paid' ? paidText : reviewText));
   return true;
 }
