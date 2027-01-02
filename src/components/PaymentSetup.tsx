@@ -3,7 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import type { Lang } from '../i18n/translations';
 
 const messages: Record<string, [string, string]> = {
-  setup: ['Avval botni saytga ulang.', 'Сначала подключите бота к сайту.'],
+  setup: ['Firestore bazasiga ulanish ishlayapti. «Botni ulash» tugmasini bosing.', 'Связь с Firestore установлена. Нажмите «Подключить бота».'],
   auth: ['Render’da ADMIN_PASSCODE ni sozlang va qayta kiring.', 'Задайте ADMIN_PASSCODE в Render и войдите снова.'],
   token: ['Vercel’da INFOPUL_BOT_TOKEN ni saqlang va qayta joylang.', 'Добавьте INFOPUL_BOT_TOKEN в Vercel и выполните повторное развёртывание.'],
   wrong_bot: ['Token @infopul_bot ga tegishli emas.', 'Токен другого бота. Нужен @infopul_bot.'],
@@ -21,7 +21,7 @@ const messages: Record<string, [string, string]> = {
   firebase_key: ['Vercel’da FIREBASE_PRIVATE_KEY ni tekshiring. JSON faylidagi private_key qiymatini to‘liq kiriting.', 'Проверьте FIREBASE_PRIVATE_KEY в Vercel. Скопируйте значение private_key из JSON целиком.'],
   firebase_account: ['Google xizmat hisobi kalitini qabul qilmadi. FIREBASE_CLIENT_EMAIL va FIREBASE_PRIVATE_KEY bitta faol kalit faylidan olinganini tekshiring.', 'Google отклонил ключ. Проверьте, что FIREBASE_CLIENT_EMAIL и FIREBASE_PRIVATE_KEY взяты из одного действующего файла.'],
   firebase_key_rejected: ['Google JSON faylidagi kalitni rad etdi. Firebase’da faol kalitni tekshiring. Zarur bo‘lsa yangi JSON yarating.', 'Google отклонил ключ из JSON. Проверьте, активен ли ключ в Firebase. При необходимости создайте новый JSON.'],
-  firebase_key_pair: ['Kalit xizmat hisobiga mos kelmadi. Vercel’da FIREBASE_PRIVATE_KEY ga yangi xizmat hisobining to‘liq JSON matnini joylang.', 'Ключ не подошёл к аккаунту. Вставьте полный JSON сервисного аккаунта в FIREBASE_PRIVATE_KEY в Vercel.'],
+  firebase_key_pair: ['Google kalitni qabul qilmadi. Vercel’da Production uchun FIREBASE_PRIVATE_KEY maydoniga xizmat hisobining to‘liq JSON matnini joylang. Saqlang va Redeploy tugmasini bosing.', 'Google отклонил ключ. В Vercel для Production вставьте полный JSON сервисного аккаунта в FIREBASE_PRIVATE_KEY. Сохраните и нажмите Redeploy.'],
   firebase_identity: ['Google xizmat hisobini topa olmadi yoki hisob o‘chirilgan. Firebase’da Service accounts bo‘limini tekshiring.', 'Сервисный аккаунт не найден или отключён. Проверьте Service accounts в Firebase.'],
   firebase_time: ['Server vaqti Google talabiga mos kelmadi. Bir daqiqadan keyin takrorlang.', 'Проверьте время сервера и повторите через минуту.'],
   firebase_transport: ['Google kalitni qabul qildi. Firestore ulanishini serverda tekshirish kerak.', 'Google принял ключ. Требуется проверка соединения с Firestore на сервере.'],
