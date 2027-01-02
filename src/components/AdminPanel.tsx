@@ -1,5 +1,7 @@
 import { adminRequest } from '../adminRequest';
 import { GoogleButton, GoogleSettings, googleConfig } from './GoogleAdmin';
+import { offerSafari } from '../adminBrowser';
+import { AdminSafari } from './AdminSafari';
 import { AdminRecovery } from './AdminRecovery';
 import { PaymentSetup } from './PaymentSetup';
 import { useCallback, useEffect, useState } from 'react';
@@ -147,7 +149,9 @@ export function AdminPanel({
   const [envLogin, setEnvLogin] = useState(false);
   const [returnFailed, setReturnFailed] = useState(false);
   const [googleId, setGoogleId] = useState<string | null>(location.hostname === 'francolli.vercel.app' ? null : '');
-  const [codeLogin, setCodeLogin] = useState(false);
+  const [codeLogin, setCodeLogin] = useState(() => new URLSearchParams(location.search).get('login') === 'code');
+  const [browserHelp, setBrowserHelp] = useState(() =>
+    offerSafari(navigator.userAgent, navigator.maxTouchPoints, location.search));
   const [freshCode, setFreshCode] = useState(false);
   const showGoogle = envLogin && !!googleId && !codeLogin;
   useEffect(() => {
@@ -619,7 +623,7 @@ export function AdminPanel({
           cancelled: 'Bekor qilindi',
         };
 
-  if (!token && (authMode === 'loading' || (envLogin && googleId === null))) {
+  if (!token && (authMode === 'loading' || (envLogin && !codeLogin && googleId === null))) {
     return <p role="status" className="mx-auto max-w-md px-4 py-16 text-center text-sm text-stone-600">
       {lang === 'ru' ? 'Проверяем вход…' : 'Kirish tekshirilmoqda…'}
     </p>;
@@ -669,6 +673,9 @@ export function AdminPanel({
               <p className="text-xs break-words text-stone-500">
                 {authMode === 'claim'
                   ? (lang === 'ru' ? 'Задайте свой код доступа.' : 'Boshqaruv kodini yarating.')
+                  : showGoogle && browserHelp
+                    ? (lang === 'ru' ? 'Для входа через Google откройте эту страницу в Safari.'
+                      : 'Google orqali kirish uchun bu sahifani Safari’da oching.')
                   : showGoogle
                     ? (lang === 'ru' ? 'Выберите привязанный аккаунт Google.' : 'Ulangan Google hisobingizni tanlang.')
                   : envLogin
@@ -683,9 +690,15 @@ export function AdminPanel({
               : 'Kirishni tiklab bo‘lmadi. Saytni Safari yoki Chrome’da ochib, qayta kiring.'}
           </p>}
           {showGoogle ? <div className="mt-6 space-y-4">
-            <GoogleButton clientId={googleId} lang={lang} remember={remember}
-              onSuccess={session=>{setExpiresInMs(session.expiresInMs);setToken(session.token);}} />
-            {rememberOption}
+            {browserHelp ? (
+              <AdminSafari lang={lang} onContinue={() => setBrowserHelp(false)} />
+            ) : (
+              <>
+                <GoogleButton clientId={googleId} lang={lang} remember={remember}
+                  onSuccess={session=>{setExpiresInMs(session.expiresInMs);setToken(session.token);}} />
+                {rememberOption}
+              </>
+            )}
             <button type="button" onClick={()=>setCodeLogin(true)} className="min-h-11 w-full text-sm underline">
               {lang === 'ru' ? 'Войти по коду' : 'Admin kodi bilan kirish'}
             </button>
