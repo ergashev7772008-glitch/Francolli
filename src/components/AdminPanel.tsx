@@ -1,3 +1,4 @@
+import { adminRequest } from '../adminRequest';
 import { GoogleButton, GoogleSettings, googleConfig } from './GoogleAdmin';
 import { AdminRecovery } from './AdminRecovery';
 import { PaymentSetup } from './PaymentSetup';
@@ -151,7 +152,7 @@ export function AdminPanel({
   useEffect(() => {
     if (location.hostname !== 'francolli.vercel.app') return;
     const ctrl = new AbortController();
-    googleConfig(AbortSignal.any([ctrl.signal, AbortSignal.timeout(7500)]))
+    googleConfig(ctrl.signal)
       .then(id => {if (!ctrl.signal.aborted) setGoogleId(id);})
       .catch(() => {if (!ctrl.signal.aborted) setGoogleId('');});
     return () => ctrl.abort();
@@ -231,9 +232,9 @@ export function AdminPanel({
     };
     async function restore() {
       try {
-        const response = await fetch('/api/admin/session', {
+        const response = await adminRequest('/api/admin/session', {
           method: 'POST', headers: {'X-Francolli-Session': '1'},
-          cache: 'no-store', signal: controller.signal,
+          signal: controller.signal,
         });
         if (!response.ok) throw new Error();
         const data = await response.json();
@@ -266,10 +267,9 @@ export function AdminPanel({
   async function signOut() {
     setSigningOut(true);
     try {
-      const response = await fetch('/api/admin/session', {
+      const response = await adminRequest('/api/admin/session', {
         method: 'DELETE', headers: {'X-Francolli-Session': '1'},
-        cache: 'no-store', signal: AbortSignal.timeout(20000),
-      });
+      }, 20000);
       if (!response.ok) throw new Error();
       clearPanel();
       if (typeof BroadcastChannel !== 'undefined') {
@@ -289,8 +289,7 @@ export function AdminPanel({
     async (activeToken: string, manual = false) => {
       setRefreshing(true);
       try {
-        const res = await fetch('/api/admin/dashboard', {
-          cache: 'no-store',
+        const res = await adminRequest('/api/admin/dashboard', {
           headers: { Authorization: `Bearer ${activeToken}` },
         });
         if (res.status === 401) {
@@ -303,14 +302,22 @@ export function AdminPanel({
           store: LiveStorePayload;
           orders: OrderRecord[];
         };
-        if (!Array.isArray(data.store?.products) || !Array.isArray(data.orders)) throw new Error();
+        if (!Array.isArray(data.store?.products) || !Array.isArray(data.store.categories) ||
+            !data.store.settings || !Array.isArray(data.orders)) throw new Error();
         onStoreUpdate(data.store);
-        const online = await fetch('/api/payments', {
+        const online = await adminRequest('/api/payments', {
           method: 'POST', headers: {Authorization: 'Bearer ' + activeToken, 'Content-Type': 'application/json'},
           body: JSON.stringify({action: 'orders'}),
-        }).then(async r => r.ok ? (await r.json()).orders : []).catch(() => []);
-        setOrders([...online, ...data.orders]);
-        if (manual) notify(lang === 'ru' ? 'Данные обновлены.' : 'Ma’lumotlar yangilandi.');
+        }, 15000).then(async r => r.ok ? (await r.json()).orders : null).catch(() => null);
+        const all = [...(Array.isArray(online) ? online : []), ...data.orders];
+        const valid = all.filter(order => typeof order?.id === 'string' && order.id &&
+          Number.isFinite(order.totalAmount) &&
+          (order.items == null || (Array.isArray(order.items) && order.items.every(Boolean))));
+        setOrders(valid);
+        if (!Array.isArray(online) || valid.length !== all.length) {
+          notify(lang === 'ru' ? 'Не все заказы загружены. Обновите список.'
+            : 'Ayrim buyurtmalar yuklanmadi. Ro‘yxatni yangilang.');
+        } else if (manual) notify(lang === 'ru' ? 'Данные обновлены.' : 'Ma’lumotlar yangilandi.');
       } catch {
         notify(lang === 'ru' ? 'Не удалось обновить данные. Попробуйте ещё раз.' : 'Yangilab bo‘lmadi. Qayta urinib ko‘ring.');
       } finally {
@@ -322,6 +329,7 @@ export function AdminPanel({
 
   useEffect(() => {
     if (token) {
+      window.scrollTo(0, 0);
       void loadDashboard(token);
     }
   }, [token, loadDashboard]);
@@ -978,19 +986,19 @@ export function AdminPanel({
                         </div>
                         <p className="mt-1 text-sm font-medium text-stone-900">
                           {order.customerName} ·{' '}
-                          <a
+                          {typeof order.customerPhone === 'string' && order.customerPhone ? <a
                             href={`tel:${order.customerPhone.replace(/\s+/g, '')}`}
                             className="font-mono text-[#D9480F] hover:underline"
                           >
                             {order.customerPhone}
-                          </a>
+                          </a> : (lang === 'ru' ? 'Нет телефона' : 'Telefon ko‘rsatilmagan')}
                         </p>
                         <p className="mt-0.5 text-xs text-stone-500">
                           {order.city}, {order.address} ·{' '}
                           <span className="uppercase">{order.receiptState ? (lang === 'ru' ? 'HUMO · Не подтверждено' : 'HUMO · Tasdiqlanmagan') :
                             order.id.startsWith('humo_') ? (lang === 'ru' ? 'HUMO · Оплачено' : 'HUMO · To‘langan') : order.paymentMethod}</span>
                         </p>
-                        {order.deliveryLat != null && order.deliveryLng != null && (
+                        {typeof order.deliveryLat === 'number' && typeof order.deliveryLng === 'number' && (
                           <p className="mt-1">
                             <a
                               href={`https://www.google.com/maps/search/?api=1&query=${order.deliveryLat},${order.deliveryLng}`}
