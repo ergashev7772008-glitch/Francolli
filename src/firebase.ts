@@ -43,4 +43,5 @@ async function testConnection() {
     }
   }
 }
-void testConnection();
+// Keep the diagnostic read off the production sign-in path.
+if (import.meta.env.DEV) void testConnection();
