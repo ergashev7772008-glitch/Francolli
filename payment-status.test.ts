@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import handler from './api/payments.ts';
+import { getAdminDb } from './src/firebase-admin.ts';
+import { ownerDoc, digest } from './payments/owner.ts';
+import { site, hookUrl } from './payments/telegram.ts';
+
+test('only authenticated admins can read the saved Telegram state during API failures', {
+  skip: process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8099',
+}, async t => {
+  const original = globalThis.fetch;
+  const token = 'mock-bot';
+  Object.assign(process.env, {
+    VERCEL_ENV: 'production', INFOPUL_BOT_TOKEN: token, HUMO_LAST4: '',
+    FIREBASE_PROJECT_ID: 'demo-francolli', FIRESTORE_DATABASE_ID: 'demo-status',
+    FIREBASE_CLIENT_EMAIL: 'demo@demo-francolli.iam.gserviceaccount.com',
+    FIREBASE_PRIVATE_KEY: generateKeyPairSync('rsa', {modulusLength:2048}).privateKey
+      .export({format:'pem',type:'pkcs8'}).toString(),
+  });
+  const db = getAdminDb();
+  t.after(async () => { globalThis.fetch = original; await db.terminate(); });
+  await ownerDoc(db).set({owner: 77, connected: digest(token), business: 'private',
+    seenBusiness:'private', humoId:88, failed:true});
+  let telegramCalls = 0;
+  let result: unknown = null;
+  globalThis.fetch = async (url, opts) => {
+    if (url === 'https://francolli.onrender.com/api/admin/status') {
+      return Response.json({authenticated: new Headers(opts?.headers).get('authorization') === 'Bearer admin', mode:'env'});
+    }
+    assert.ok(String(url).endsWith('/getWebhookInfo'));
+    telegramCalls++;
+    if (!result) throw new Error('private failure');
+    return Response.json({ok: true, result});
+  };
+  async function send(action: string, savedOnly = false, authorization = 'Bearer admin') {
+    const req = {headers:{host:new URL(site).host,origin:site,authorization,'content-type':'application/json'},
+      method:'POST',url:'/api/payments',body:{action,savedOnly}} as unknown as IncomingMessage;
+    let body;
+    const res = {setHeader(){},end(data:string){body=JSON.parse(data);}} as unknown as ServerResponse;
+    await handler(req,res);
+    return {code:res.statusCode,body};
+  }
+  for (const action of ['status','probe']) {
+    assert.deepEqual(await send(action,true,'Bearer expired'), {code:403, body:{error:'auth'}});
+  }
+  const snapshot = {state:'linked',business:true,seen:true,creditFormat:null,available:false};
+  assert.deepEqual(await send('status',true), {code:200,body:snapshot});
+  assert.deepEqual(await send('probe'), {code:200,body:snapshot});
+  assert.equal(telegramCalls,0);
+  assert.deepEqual(await send('status'), {code:200,body:{...snapshot,warning:'telegram_network'}});
+  result = {url:''};
+  assert.deepEqual(await send('status'), {code:200,body:{...snapshot,warning:'hook_missing'}});
+  result = {url:hookUrl};
+  assert.deepEqual(await send('status'), {code:200,body:snapshot});
+  assert.equal(telegramCalls,3);
+  assert.deepEqual(await send('available', true, ''), {code:200,body:{available:false}});
+});

@@ -5,7 +5,7 @@ import { customerMessage, bankMessage, connection } from '../payments/secretary.
 import { ready, createTransfer, track, paidOrders, waitingOrders, ship } from '../payments/transfers.js';
 import { quote, CheckoutError } from '../payments/quote.js';
 import { connect, ownerDoc } from '../payments/owner.js';
-import { status } from '../payments/humo.js';
+import { savedState, status } from '../payments/humo.js';
 
 export default async function handler(req: IncomingMessage & {body?: any}, res: ServerResponse) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -77,13 +77,21 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
         const order = await ship(adminDb, req.body.orderNumber, req.body.status);
         return order ? reply(200, {order}) : reply(409, {error: 'state'});
       }
+      case 'probe': // Old tabs can still request this. Never send a message.
       case 'status': {
         const owner = (await ownerDoc(adminDb).get()).data();
-        const state = await status(owner, token);
+        const state = savedState(owner, token);
         if (state !== 'linked') return reply(200, {state});
-        return reply(200, {state, business: !!owner?.business, creditFormat: owner?.creditFormat || null,
+        const snapshot = {
+          state, business: !!owner?.business, creditFormat: owner?.creditFormat || null,
           seen: !!owner?.business && owner.seenBusiness === owner.business,
-          available: ready(owner, token, last4)});
+          available: ready(owner, token, last4),
+        };
+        if (action === 'probe' || req.body.savedOnly === true) return reply(200, snapshot);
+        // Telegram being unreachable must not discard an authenticated Firestore result.
+        const hook = await status(owner, token).catch(error =>
+          error instanceof TelegramError ? error.reason : 'hook_check');
+        return reply(200, hook === 'linked' ? snapshot : {...snapshot, warning: hook});
       }
       default: return reply(400, { error: 'action' });
     }
@@ -91,7 +99,11 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
     if (error instanceof CheckoutError) return reply(400, {error:error.message});
     // Never log Telegram fetch errors: the request URL contains the bot token.
     const reason = error instanceof TelegramError ? error.reason : await paymentFailure(error);
-    if (adminVerified) return reply(502, {error: reason});
+    if (adminVerified) {
+      if (reason === 'service' && req.body?.action === 'status')
+        return reply(502, {error: 'owner_read'});
+      return reply(502, {error: reason});
+    }
     if (!webhook && req.body?.action === 'available')
       return reply(503, {available: false, error: reason.startsWith('firebase_') ? reason : 'service'});
     return reply(502, {error: 'service'});

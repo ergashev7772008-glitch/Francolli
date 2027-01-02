@@ -1,10 +1,17 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import type { Lang } from '../i18n/translations';
 
 const messages: Record<string, [string, string]> = {
   setup: ['Firestore bazasiga ulanish ishlayapti. «Botni ulash» tugmasini bosing.', 'Связь с Firestore установлена. Нажмите «Подключить бота».'],
-  auth: ['Render’da ADMIN_PASSCODE ni sozlang va qayta kiring.', 'Задайте ADMIN_PASSCODE в Render и войдите снова.'],
+  auth: ['Admin sessiyasini tasdiqlab bo‘lmadi. Sahifani yangilab, Google orqali qayta kiring.', 'Не удалось подтвердить сеанс администратора. Обновите страницу и войдите через Google.'],
+  hook_check: ['Telegram xabarlarni saytga yetkazishini tekshirib bo‘lmadi.', 'Не удалось проверить доставку сообщений из Telegram.'],
+  owner_read: ['Firestore’dan bot ulanishini o‘qib bo‘lmadi. Holatni qayta tekshiring.', 'Не удалось прочитать настройки бота из Firestore. Проверьте статус ещё раз.'],
+  timeout: ['Sayt o‘z vaqtida javob bermadi. Holatni qayta tekshiring.', 'Сайт не ответил вовремя. Проверьте статус ещё раз.'],
+  offline: ['Sayt bilan aloqa uzildi. Internetni tekshiring va qayta urining.', 'Связь с сайтом прервалась. Проверьте интернет и повторите.'],
+  response: ['Saytdan kutilmagan javob keldi. Sahifani yangilang.', 'Сайт вернул неожиданный ответ. Обновите страницу.'],
+  action: ['Sahifa eskirgan. Uni yangilang.', 'Обновите страницу, чтобы получить новую версию.'],
+  production: ['Admin panelni francolli.vercel.app saytida oching.', 'Откройте админку на francolli.vercel.app.'],
   token: ['Vercel’da INFOPUL_BOT_TOKEN ni saqlang va qayta joylang.', 'Добавьте INFOPUL_BOT_TOKEN в Vercel и выполните повторное развёртывание.'],
   wrong_bot: ['Token @infopul_bot ga tegishli emas.', 'Токен другого бота. Нужен @infopul_bot.'],
   existing_hook: ['Bot boshqa saytga ulangan. Ulanish o‘zgartirilmadi.', 'Бот подключён к другому сайту. Подключение сохранено.'],
@@ -13,7 +20,7 @@ const messages: Record<string, [string, string]> = {
   hook_missing: ['Saytga xabar yetkazish sozlamalari to‘liq emas. «Botni ulash» tugmasini bosing.', 'Доставка сообщений не настроена. Нажмите «Подключить бота».'],
   delivery_pending: ['Telegram xabarlarni saytga yetkaza olmadi. Bir daqiqadan so‘ng holatni yana tekshiring.', 'Telegram не смог доставить сообщения. Проверьте статус через минуту.'],
   automation: ['Bot do‘konga ulangan. Telegram → Настройки → Изм. → Автоматизация чатов bo‘limida @infopul_bot uchun faqat @HUMOcardbot chatini tanlab, saqlang. Ikkala botni ham bitta Telegram hisobida oching.', 'Бот привязан к магазину. В настройках Telegram выберите Изм. → Автоматизация чатов. Дайте @infopul_bot доступ только к @HUMOcardbot и сохраните. Используйте один аккаунт для обоих ботов.'],
-  waiting: ['Telegram hisobi ulangan. HUMO’dan yangi matnli javob kutilmoqda. HUMO menyusidan yordam bo‘limini oching. Javob kelgach, holatni yana tekshiring. Pul o‘tkazish shart emas.', 'Аккаунт Telegram подключён. Откройте помощь в меню HUMO. После нового текстового ответа проверьте статус ещё раз. Перевод не нужен.'],
+  waiting: ['Telegram hisobi ulangan. HUMO’dan yangi matnli javob kutilmoqda. HUMO menyusidan ma’lumot beruvchi tugmani bosing. Javob kelgach, holatni yana tekshiring. Pul o‘tkazish shart emas.', 'Аккаунт Telegram подключён. Нажмите информационную кнопку в меню HUMO. После нового текстового ответа проверьте статус ещё раз. Перевод не нужен.'],
   seen: ['HUMO xabari keldi. Kirim formati hali tekshirilmadi. Avtomatik tasdiqlash uchun kirimda summa, karta oxiri, RRN va FRC- buyurtma kodi bo‘lishi kerak.', 'Сообщение HUMO получено. Формат зачисления ещё не проверен. Для подтверждения нужны сумма, последние цифры карты, RRN и код заказа FRC-.'],
   format: ['HUMO xabari keldi. Kirim formatini tanib bo‘lmadi. Summa, karta oxiri, RRN va FRC- buyurtma kodi borligini tekshiring.', 'Сообщение HUMO получено. Формат зачисления не распознан. Проверьте сумму, последние цифры карты, RRN и код заказа FRC-.'],
   card: ['Kirim formati tanildi. Vercel’da HUMO_LAST4 ni sozlang va qayta joylang.', 'Формат зачисления распознан. Укажите HUMO_LAST4 в Vercel и повторите развёртывание.'],
@@ -49,19 +56,49 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
   const [state, setState] = useState('');
   const [link, setLink] = useState('');
 
-  async function run(action: 'connect' | 'status') {
+  const [warning, setWarning] = useState('');
+  const [httpCode, setHttpCode] = useState<number>();
+  const [saved, setSaved] = useState(false);
+  const run = useCallback(async (action: 'connect' | 'status', initial?: AbortSignal) => {
     setPending(true);
+    setWarning('');
+    setHttpCode(undefined);
+    setSaved(false);
     if (action === 'connect') setLink('');
     try {
-      const response = await fetch('/api/payments', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }), signal: AbortSignal.timeout(30000),
-      });
-      const data = await response.json();
-      if (data.error) return setState(data.error);
-      if (!response.ok) throw new Error();
+      const request = async (savedOnly: boolean) => {
+        const response = await fetch('/api/payments', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, savedOnly }), signal: AbortSignal.timeout(35000), cache: 'no-store',
+        });
+        const data = await response.json().catch(() => null);
+        if (data?.error && Object.hasOwn(messages, data.error)) return { error: data.error };
+        if (!response.ok || !data || data.error) {
+          const error = [401,403].includes(response.status) ? 'auth' :
+            response.status === 504 ? 'timeout' : 'response';
+          return { error, code: response.status };
+        }
+        return data;
+      };
+      const fetchResult = async (savedOnly: boolean) => request(savedOnly).catch(error =>
+        ({error: error?.name === 'TimeoutError' ? 'timeout' : 'offline'}));
+      let data = await fetchResult(!!initial);
+      if (initial?.aborted) return;
+      if (action === 'status' && ['service','render','timeout','offline','response','firebase_network','owner_read'].includes(data.error)) {
+        // One read-only retry. Never repeat a pairing request.
+        const retry = await fetchResult(true);
+        if (initial?.aborted) return;
+        if (!retry.error) data = {...retry, warning: 'hook_check'};
+        else data = retry;
+      }
+      if (data.error) {
+        setHttpCode(data.code);
+        return setState(data.error);
+      }
       if (action === 'status' && data.state === 'linked') {
         setLink('');
+        setWarning(data.warning || '');
+        setSaved(!!initial || !!data.warning);
         if (!data.business) return setState('automation');
         if (!data.seen) return setState('waiting');
         if (data.creditFormat === 'unrecognized') return setState('format');
@@ -70,14 +107,20 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
       }
       const pairing = data.url && /^https:\/\/t\.me\/infopul_bot\?start=pair_[a-f0-9]{48}$/.test(data.url);
       const next = pairing ? 'pair' : data.linked ? 'linked' : data.state;
-      setLink(pairing ? data.url : next === 'pair' ? link : '');
-      setState(next);
+      setLink(previous => pairing ? data.url : next === 'pair' ? previous : '');
+      setState(next && Object.hasOwn(messages, next) ? next : 'response');
     } catch {
       setState('service');
     } finally {
-      setPending(false);
+      if (!initial?.aborted) setPending(false);
     }
-  }
+  }, [token]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void run('status', controller.signal);
+    return () => controller.abort();
+  }, [run]);
 
   return (
     <section className="mt-6 max-w-3xl border border-stone-200 bg-white p-5 sm:p-6">
@@ -93,8 +136,13 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
           {ru ? 'Проверить статус' : 'Holatni tekshirish'}
         </button>
       </div>
+      {!pending && warning && <p role="alert" className="mt-3 text-sm text-orange-800">
+        {(messages[warning] || messages.hook_check)[ru ? 1 : 0]}
+      </p>}
       <p role="status" className="mt-3 text-sm leading-6 text-stone-800">
+        {!pending && saved && <span className="block font-semibold">{ru ? 'Последние данные сайта' : 'Saytdagi oxirgi ma’lumot'}</span>}
         {pending ? (ru ? 'Проверяем…' : 'Tekshirilmoqda…') : (state && (messages[state] || messages.service)[ru ? 1 : 0])}
+        {!pending && httpCode && <span className="block text-xs">HTTP {httpCode}</span>}
       </p>
       {!pending && ['firebase_email', 'firebase_key', 'firebase_account', 'firebase_key_rejected', 'firebase_key_pair', 'firebase_identity', 'firebase_project', 'firebase_database', 'token', 'telegram_token'].includes(state) &&
         <a href="https://vercel.com/janobai/francolli/settings/environment-variables" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-orange-800">
@@ -103,7 +151,7 @@ export function PaymentSetup({ token, lang }: {token: string; lang: Lang}) {
       {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-orange-800">
         {ru ? 'Открыть Telegram' : 'Telegramni ochish'} <ExternalLink size={16}/>
       </a>}
-      {!pending && state === 'waiting' &&
+      {!pending && !warning && state === 'waiting' &&
         <a href="https://t.me/HUMOcardbot" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-orange-800">
           {ru ? 'Открыть HUMO' : 'HUMO chatini ochish'} <ExternalLink size={16}/>
         </a>}
