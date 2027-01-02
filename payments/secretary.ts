@@ -3,7 +3,7 @@ import { parseEvidence } from './evidence.js';
 import { ownerDoc, digest, pair, privateSender } from './owner.js';
 import { isHumo } from './humo.js';
 import { telegram } from './telegram.js';
-import { recordEvidence, transfer, validReference } from './transfers.js';
+import { recordReceipt, recordCredit, transfer, validReference } from './transfers.js';
 import { readReceipt } from './readReceipt.js';
 
 export async function connection(db: Firestore, token: string, event: any) {
@@ -30,18 +30,18 @@ export async function bankMessage(db: Firestore, token: string, message: any) {
       (data.humoId && data.humoId !== message.from.id)) return;
   if (data.seenBusiness !== key) await doc.update({seenBusiness: key, humoId: message.from.id});
   const fields = parseEvidence(message.text, 'credit');
-  if (!fields?.reference) {
+  if (!fields) {
     if (/KIRIM|TUSHUM|ЗАЧИСЛЕНИЕ|ПОПОЛНЕНИЕ|КИРИМ|CREDIT/i.test(message.text))
       await doc.update({creditFormat: 'unrecognized'});
     return;
   }
   await doc.update({creditFormat:'recognized'});
-  const outcome = await recordEvidence(db, fields.reference, 'credit', fields, {
+  const ref = await recordCredit(db, fields, {
     time: message.date, connection: key, sender: message.from.id,
   });
-  if (outcome === 'paid') {
-    const customer = (await transfer(db, fields.reference).get()).get('customer');
-    await telegram(token,'sendMessage',{chat_id: customer, text: fields.reference + ' · To‘lov tasdiqlandi. Buyurtma yetkazish navbatida.'});
+  if (ref) {
+    const customer = (await transfer(db, ref).get()).get('customer');
+    await telegram(token,'sendMessage',{chat_id: customer, text: ref + ' · To‘lov tasdiqlandi. Buyurtma yetkazish navbatida.'});
   }
 }
 
@@ -66,7 +66,7 @@ export async function customerMessage(db: Firestore, token: string, message: any
       tx.update(doc, {customer: user});
       tx.set(session, {ref: start[1], startId: message.message_id}, {merge:true});
       return start[1] + ' · ' + data.order.totalAmount + ' so‘m. Qabul qiluvchi karta oxiri ' +
-        data.last4 + '. O‘tkazma izohiga ' + start[1] + ' yozing. Chekni rasm sifatida yuboring. Summa, qabul qiluvchi kartaning oxirgi 4 raqami va RRN ko‘rinsin. Karta to‘liq raqami, PIN va SMS kodini yubormang.';
+        data.last4 + '. Chekni rasm sifatida yuboring. Sana, vaqt, summa va qabul qiluvchi kartaning oxirgi 4 raqami ko‘rinsin. Karta to‘liq raqami, PIN va SMS kodini yubormang.';
     });
     await send(prompt);
     return true;
@@ -96,7 +96,7 @@ export async function customerMessage(db: Firestore, token: string, message: any
     return true;
   }
   const fields = await read(token, photo.file_id).catch(() => null);
-  const outcome = await recordEvidence(db, ref, 'receipt', fields, {
+  const outcome = await recordReceipt(db, ref, fields, {
     customer: user, time: message.date, file: photo.file_unique_id,
   });
   if (outcome !== 'ignored') await send(ref + ' · ' + (outcome === 'paid' ?

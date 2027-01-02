@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { Firestore, DocumentData } from 'firebase-admin/firestore';
+import type { Firestore, DocumentData, Transaction } from 'firebase-admin/firestore';
 import { digest, ownerDoc } from './owner.js';
 import { quote } from './quote.js';
 import { bot } from './telegram.js';
@@ -37,45 +37,93 @@ export async function track(db: Firestore, id: string, key: string) {
   return {state: data.state === 'paid' ? 'paid' : Date.now() > data.expires ? 'expired' : data.state};
 }
 
-export async function recordEvidence(db: Firestore, ref: string, kind: 'receipt' | 'credit',
-  evidence: Evidence | null, source: {time: number; customer?: number; connection?: string; sender?: number; file?: string}) {
-  const doc = transfer(db, ref);
+type Source = {time: number; customer?: number; connection?: string; sender?: number; file?: string};
+
+// A code-free credit must have exactly one possible order at the time of payment.
+// Include orders without receipts so the first person to upload cannot win a tie.
+export async function recordCredit(db: Firestore, evidence: Evidence, source: Source) {
   return db.runTransaction(async tx => {
-    const data = (await tx.get(doc)).data();
-    if (!data || data.state === 'paid' || data.expires < Date.now() ||
-        !Number.isSafeInteger(source.time) || source.time < Math.floor(data.created/1000) ||
-        source.time > Date.now()/1000 + 30) return 'ignored';
-    if (kind === 'credit') {
-      const owner = (await tx.get(ownerDoc(db))).data();
-      if (!source.connection || source.connection !== owner?.business || source.sender !== owner.humoId ||
-          !evidence || evidence.reference !== ref || data.credit) return 'ignored';
-    } else if (!source.customer || data.customer !== source.customer || !source.file) return 'ignored';
-    if (!evidence || evidence.amount !== data.order.totalAmount || evidence.last4 !== data.last4 ||
-        (evidence.reference && evidence.reference !== ref)) {
-      if (kind === 'credit') return 'ignored';
-      tx.update(doc, {state: 'review', receipt: null});
-      return 'review';
+    const owner = (await tx.get(ownerDoc(db))).data();
+    if (!source.connection || source.connection !== owner?.business || source.sender !== owner.humoId)
+      return null;
+    let ref = evidence.reference;
+    if (!ref) {
+      if (evidence.minute === undefined || !Number.isSafeInteger(source.time)) return null;
+      const start = evidence.minute * 60000;
+      if (start > source.time * 1000 || source.time * 1000 - start >= 660000) return null;
+      const end = Math.min(start + 59999, source.time * 1000 + 999);
+      const recent = await tx.get(db.collection(orders)
+        .where('created', '>', start - life).where('created', '<=', end).limit(501));
+      // A truncated result cannot prove uniqueness.
+      if (recent.size > 500) return null;
+      const candidates = recent.docs.filter(d => d.get('last4') === evidence.last4 &&
+        d.get('order.totalAmount') === evidence.amount &&
+        (d.get('state') !== 'paid' || d.get('paidAt') >= start));
+      if (candidates.length !== 1) {
+        for (const d of candidates) {
+          if (d.get('state') !== 'paid') tx.update(d.ref, {state: 'review', ambiguous: true});
+        }
+        return null;
+      }
+      ref = candidates[0].id;
     }
-    const rrn = digest('HUMO/' + evidence.rrn);
-    const fields = kind === 'credit' ? {credit: rrn} : {receipt: rrn, fileHash: digest(source.file!)};
-    const other = kind === 'credit' ? data.receipt : data.credit;
-    if (!other || rrn !== other) {
-      const state = other || (kind === 'credit' && data.state === 'review') ? 'review' :
-        kind === 'credit' ? 'awaiting' : 'checking';
-      tx.update(doc, {...fields, state});
-      return state;
-    }
-    const fileHash = kind === 'credit' ? data.fileHash : digest(source.file!);
-    const marks = [rrn, fileHash].map(id => db.collection('francolliUsedEvidence').doc(id));
-    if ((await tx.getAll(...marks)).some(s => s.exists)) {
-      tx.update(doc, {state: 'review'});
-      return 'review';
-    }
-    // Record both idempotency markers and make the order ready for delivery atomically.
-    for (const mark of marks) tx.create(mark, {order: ref});
-    tx.update(doc, {...fields, state: 'paid', paidAt: Date.now(), 'order.status': 'confirmed'});
-    return 'paid';
+    const outcome = await applyEvidence(db, tx, ref, 'credit', evidence, source);
+    return outcome === 'paid' ? ref : null;
   });
+}
+
+export async function recordReceipt(db: Firestore, ref: string, evidence: Evidence | null, source: Source) {
+  return db.runTransaction(tx => applyEvidence(db, tx, ref, 'receipt', evidence, source));
+}
+
+async function applyEvidence(db: Firestore, tx: Transaction, ref: string, kind: 'receipt' | 'credit',
+  evidence: Evidence | null, source: Source) {
+  const doc = transfer(db, ref);
+  const data = (await tx.get(doc)).data();
+  if (!data || data.state === 'paid' || data.expires < Date.now() ||
+      !Number.isSafeInteger(source.time) || source.time < Math.floor(data.created/1000) ||
+      source.time > Date.now()/1000 + 30) return 'ignored';
+  const bank = kind === 'credit';
+  if (bank && data.credit) return 'ignored';
+  if (!bank && (!source.customer || data.customer !== source.customer || !source.file)) return 'ignored';
+  if (data.ambiguous) return 'review';
+  if (!evidence || evidence.amount !== data.order.totalAmount || evidence.last4 !== data.last4 ||
+      (evidence.reference && evidence.reference !== ref) ||
+      (evidence.minute !== undefined && (evidence.minute < Math.floor(data.created / 60000) ||
+        evidence.minute > Math.floor(source.time / 60)))) {
+    if (bank) return 'ignored';
+    tx.update(doc, {state: 'review', receipt: null, receiptMinute: null, receiptRrn: null});
+    return 'review';
+  }
+  const minute = evidence.minute === undefined ? null :
+    digest(['HUMO-minute', evidence.last4, evidence.amount, evidence.minute].join('/'));
+  const rrn = evidence.rrn ? digest('HUMO/' + evidence.rrn) : null;
+  if (!minute && !rrn) return 'ignored';
+  const fileHash = bank ? data.fileHash : digest(source.file!);
+  const fields = bank ? {credit: minute || rrn, creditMinute: minute, creditRrn: rrn}
+    : {receipt: minute || rrn, receiptMinute: minute, receiptRrn: rrn, fileHash};
+  const other = bank ? 'receipt' : 'credit';
+  // Older pending transfers stored just an RRN hash.
+  const otherMinute = data[other + 'Minute'];
+  const otherRrn = otherMinute ? data[other + 'Rrn'] : data[other];
+  const matches = minute && otherMinute
+    ? minute === otherMinute && (!rrn || !otherRrn || rrn === otherRrn)
+    : rrn && rrn === otherRrn;
+  if (!matches) {
+    const state = data[other] || (bank && data.state === 'review') ? 'review' :
+      bank ? 'awaiting' : 'checking';
+    tx.update(doc, {...fields, state});
+    return state;
+  }
+  const ids = new Set<string>([fileHash, minute, otherMinute, rrn, otherRrn].filter(Boolean));
+  const marks = [...ids].map(id => db.collection('francolliUsedEvidence').doc(id));
+  if ((await tx.getAll(...marks)).some(s => s.exists)) {
+    tx.update(doc, {state: 'review'});
+    return 'review';
+  }
+  for (const mark of marks) tx.create(mark, {order: ref});
+  tx.update(doc, {...fields, state: 'paid', paidAt: Date.now(), 'order.status': 'confirmed'});
+  return 'paid';
 }
 
 export async function paidOrders(db: Firestore) {
