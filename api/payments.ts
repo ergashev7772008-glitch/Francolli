@@ -1,3 +1,4 @@
+import { recipientPublicKey } from '../payments/recipient.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getAdminDb, paymentFailure } from '../src/firebase-admin.js';
 import { site, trusted, TelegramError } from '../payments/telegram.js';
@@ -32,6 +33,7 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
     }
     if (req.headers.origin !== site) return reply(403, {error: 'auth'});
     const action = req.body?.action;
+    if (action === 'recipientKey' && token) return reply(200, {publicKey: await recipientPublicKey(token)});
     if (action === 'available' || action === 'create' || action === 'track') {
       if (!token && action !== 'track') return reply(action === 'available' ? 200 : 503, {available: false});
       const adminDb = getAdminDb();
