@@ -3,6 +3,8 @@ import type { Response } from 'express';
 
 const hour = 60 * 60 * 1000;
 const rememberFor = 30 * 24 * hour;
+const returnCookie = '__Secure-francolli-return';
+const returnLifetime = 90_000;
 const cookieName = '__Secure-francolli-device';
 const options = {
   path: '/api/admin/session',
@@ -56,7 +58,28 @@ export function adminSessions(passcode: string, secret: string) {
   const access = tokens(accessKey, 'admin', 12 * hour);
   const password = tokens(accessKey, 'password', 12 * hour);
 
+  // The Google page can be completely discarded before rendering the panel.
+  // This browser handoff is single-use and never carries an API token.
+  const returns = new Map<string, number>();
+  function takeReturn(res: Response, cookie?: string) {
+    const prefix = returnCookie + '=';
+    const id = cookie?.split(';').map(s => s.trim()).find(s => s.startsWith(prefix))?.slice(prefix.length);
+    if (!id) return null;
+    const expiry = returns.get(id);
+    returns.delete(id);
+    res.clearCookie(returnCookie, options);
+    return expiry && expiry > Date.now() ? access.issue() : null;
+  }
+
   return {
+    beginReturn(res: Response) {
+      const now = Date.now();
+      for (const [id, expiry] of returns) if (expiry <= now) returns.delete(id);
+      const id = crypto.randomBytes(32).toString('hex');
+      returns.set(id, now + returnLifetime);
+      res.cookie(returnCookie, id, {...options, maxAge: returnLifetime});
+    },
+    takeReturn,
     issue: access.issue,
     issuePassword: () => password.issue(),
     verify(header?: string) {

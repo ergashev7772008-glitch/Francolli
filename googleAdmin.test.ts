@@ -75,11 +75,11 @@ test('Render only issues a session after a single-use, cookie-bound Google chall
     const data = JSON.parse(String(init.body));
     return Response.json({ verified, nonce: data.nonce });
   });
-  const post = (action: string, cookie = '', origin = 'https://francolli.vercel.app') =>
+  const post = (action: string, cookie = '', origin = 'https://francolli.vercel.app', reload = false) =>
     localFetch('http://127.0.0.1:' + address.port + '/api/admin/google', {
       method: 'POST',
       headers: { cookie, origin, 'X-Francolli-Session': '1', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, credential: 'test', clientId, remember: true }),
+      body: JSON.stringify({ action, credential: 'test', clientId, remember: !reload, reload }),
     });
   assert.equal((await post('challenge', '', 'https://other.example')).status, 403);
   assert.equal((await post('login')).status, 401);
@@ -96,6 +96,16 @@ test('Render only issues a session after a single-use, cookie-bound Google chall
   assert.equal(sessions.canLinkGoogle(auth), false);
   assert.match(result.headers.get('set-cookie')!, /francolli-device=/);
   assert.equal((await post('login', second)).status, 401);
+  const third = await start();
+  const handoff = await post('login', third, undefined, true);
+  assert.deepEqual(await handoff.json(), { ok:true, reload:true });
+  const cookie = handoff.headers.getSetCookie().find(v => v.startsWith('__Secure-francolli-return='));
+  assert.ok(cookie);
+  assert.ok(sessions.takeReturn({clearCookie() {}} as any, cookie.split(';')[0]));
+  verified = false;
+  const failed = await post('login', await start(), undefined, true);
+  assert.equal(failed.status, 403);
+  assert.doesNotMatch(failed.headers.get('set-cookie') || '', /francolli-return/);
 });
 
 test(

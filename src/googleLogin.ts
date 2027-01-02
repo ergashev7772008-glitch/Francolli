@@ -35,7 +35,7 @@ export function registerGoogleLogin(
       const id = crypto.randomBytes(32).toString('hex');
       const nonce = crypto.randomBytes(32).toString('hex');
       challenges.set(id, { nonce, expires: now + lifetime });
-      res.cookie(cookie, id, { ...cookieOptions, maxAge: lifetime }).json({ nonce });
+      res.cookie(cookie, id, { ...cookieOptions, maxAge: lifetime }).json({ nonce, canReload: true });
       return;
     }
     const authorization = req.headers.authorization;
@@ -93,6 +93,11 @@ export function registerGoogleLogin(
         return;
       }
       sessions.remember(res, remember === true);
+      if (req.body.reload === true) {
+        if (remember !== true) sessions.beginReturn(res);
+        res.json({ ok: true, reload: true });
+        return;
+      }
       res.json({ ok: true, ...sessions.issue() });
     } catch {
       res.status(503).json({ error: 'offline' });

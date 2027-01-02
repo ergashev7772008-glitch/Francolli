@@ -14,7 +14,17 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <div id="root"></div>
+    <style>
+      #admin { display: none; }
+      #admin:target { display: block; }
+    </style>
+    <div id="root">
+      <div id="admin" lang="uz" role="status" style="padding:64px 16px;text-align:center;font:16px system-ui;color:#292524">
+        <strong>FRANCOLLI</strong>
+        <p>Admin panel ochilmoqda…</p>
+        <a href="/?retry=1#admin" style="color:inherit">Qayta yuklash</a>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -145,6 +145,7 @@ export function AdminPanel({
   const [expiresInMs, setExpiresInMs] = useState(0);
   const [remember, setRemember] = useState(false);
   const [envLogin, setEnvLogin] = useState(false);
+  const [returnFailed, setReturnFailed] = useState(false);
   const [googleId, setGoogleId] = useState<string | null>(location.hostname === 'francolli.vercel.app' ? null : '');
   const [codeLogin, setCodeLogin] = useState(false);
   const [freshCode, setFreshCode] = useState(false);
@@ -231,6 +232,8 @@ export function AdminPanel({
       }
     };
     async function restore() {
+      const returning = new URLSearchParams(location.search).get('admin-return') === '1';
+      if (returning) history.replaceState(null, '', '/#admin');
       try {
         const response = await adminRequest('/api/admin/session', {
           method: 'POST', headers: {'X-Francolli-Session': '1'},
@@ -245,9 +248,13 @@ export function AdminPanel({
         if (data.token) {
           setExpiresInMs(data.expiresInMs);
           setToken(data.token);
-        }
+          setReturnFailed(false);
+        } else if (returning) setReturnFailed(true);
       } catch {
-        if (!controller.signal.aborted) setAuthMode('login');
+        if (!controller.signal.aborted) {
+          setReturnFailed(returning);
+          setAuthMode('login');
+        }
       }
     }
     if (authMode === 'loading') void restore();
@@ -634,7 +641,7 @@ export function AdminPanel({
       </label>
     );
     return (
-      <section className="mx-auto max-w-md px-4 py-16">
+      <section translate="no" className="mx-auto max-w-md px-4 py-16">
         <button
           type="button"
           onClick={onBackToStore}
@@ -671,6 +678,10 @@ export function AdminPanel({
             </div>
           </div>
 
+          {returnFailed && <p role="alert" className="mt-4 text-sm text-orange-900">
+            {lang === 'ru' ? 'Сессия не восстановилась. Откройте сайт в Safari или Chrome и повторите вход.'
+              : 'Kirishni tiklab bo‘lmadi. Saytni Safari yoki Chrome’da ochib, qayta kiring.'}
+          </p>}
           {showGoogle ? <div className="mt-6 space-y-4">
             <GoogleButton clientId={googleId} lang={lang} remember={remember}
               onSuccess={session=>{setExpiresInMs(session.expiresInMs);setToken(session.token);}} />

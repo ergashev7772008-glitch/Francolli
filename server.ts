@@ -556,10 +556,13 @@ async function startServer() {
   });
   app.post('/api/admin/session', (req, res) => {
     const mode = getAuthMode();
-    const restored = mode === 'env' ? sessions.resume(req.headers.cookie) : null;
+    const restored = mode === 'env'
+      ? sessions.takeReturn(res, req.headers.cookie) ?? sessions.resume(req.headers.cookie)
+      : null;
     res.json({instance, mode, ...restored});
   });
-  app.delete('/api/admin/session', (_req, res) => {
+  app.delete('/api/admin/session', (req, res) => {
+    sessions.takeReturn(res, req.headers.cookie);
     sessions.remember(res, false);
     res.status(204).end();
   });

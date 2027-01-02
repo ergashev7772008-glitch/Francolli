@@ -83,3 +83,26 @@ test('unexpired Google logins survive Render restarts with an environment passco
   assert.equal(adminSessions('rotated', '').verify(header), false);
   assert.equal(adminSessions('', '').verify('Bearer ' + adminSessions('', '').issue().token), false);
 });
+
+test('Google return cookie can open the panel once, never relink Google or act as a bearer', t => {
+  const start = Date.now();
+  t.mock.method(Date, 'now', () => start);
+  const s = adminSessions('test-code', '');
+  const {res,calls} = capture();
+  s.beginReturn(res);
+  const cookie = calls[0];
+  assert.deepEqual(cookie.options, {secure:true,httpOnly:true,sameSite:'strict',path:'/api/admin/session',maxAge:90000});
+  assert.ok(cookie.value.startsWith('__Secure-francolli-return='));
+  assert.equal(s.verify('Bearer ' + cookie.value.split('=')[1]), false);
+  assert.equal(s.resume(cookie.value), null);
+  assert.equal(s.takeReturn(res, 'other=hello'), null);
+  const session = s.takeReturn(res, 'other=1; ' + cookie.value);
+  assert.ok(session);
+  assert.ok(s.verify('Bearer ' + session.token));
+  assert.equal(s.canLinkGoogle('Bearer ' + session.token),false);
+  assert.equal(s.takeReturn(res, cookie.value), null);
+  s.beginReturn(res);
+  const late = calls.at(-1)!.value;
+  t.mock.method(Date, 'now', () => start + 90000);
+  assert.equal(s.takeReturn(res, late), null);
+});

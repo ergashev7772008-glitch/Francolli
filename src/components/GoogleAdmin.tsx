@@ -10,6 +10,7 @@ type Identity = {
     auto_select: boolean;
     ux_mode: 'popup';
     itp_support: boolean;
+    use_fedcm_for_button: boolean;
     callback: (result: { credential: string }) => void;
   }): void;
   prompt(notify: (moment: {isNotDisplayed(): boolean; isSkippedMoment(): boolean}) => void): void;
@@ -117,7 +118,7 @@ export function GoogleButton(props: Props) {
     setState('loading');
     setPromptFailed(false);
     Promise.all([googleIdentity(), submit({ action: 'challenge' })])
-      .then(([sdk, { nonce }]) => {
+      .then(([sdk, { nonce, canReload }]) => {
         if (!active) return;
         if (!nonce) throw new Error();
         sdk.initialize({
@@ -126,6 +127,7 @@ export function GoogleButton(props: Props) {
           auto_select: false,
           ux_mode: 'popup',
           itp_support: true,
+          use_fedcm_for_button: true,
           callback: async (response) => {
             if (used || !active) return;
             used = true;
@@ -138,7 +140,15 @@ export function GoogleButton(props: Props) {
                 clientId,
                 credential,
                 remember: current.current.remember,
+                reload: !adminToken && canReload === true,
               });
+              if (!active) return;
+              if (!adminToken && result.reload === true) {
+                // Start a fresh document without the Google overlay. No credentials in the URL.
+                setState('returning');
+                window.location.replace('/?admin-return=1#admin');
+                return;
+              }
               if (adminToken ? !result.linked : !result.token) throw new Error();
               if (active) current.current.onSuccess(result);
             } catch (e) {
@@ -161,9 +171,10 @@ export function GoogleButton(props: Props) {
       .catch(failure);
     return () => {
       active = false;
-      identity.current?.cancel?.();
+      // A dismissed account chooser can already have disposed its iframe on iOS.
+      try { identity.current?.cancel?.(); } catch { /* no active prompt */ }
       identity.current = null;
-      node.replaceChildren();
+      node.textContent = '';
     };
   }, [clientId, adminToken, attempt, ru]);
 
@@ -174,14 +185,7 @@ export function GoogleButton(props: Props) {
         className={state === 'ready' ? 'flex justify-center' : 'invisible h-0 overflow-hidden'}
       />
       {state === 'ready' && !adminToken && (
-        <details className="mt-3 text-center text-sm text-stone-700">
-          <summary className="cursor-pointer underline">
-            {ru ? 'Окно Google не отвечает?' : 'Google oynasi ochilmayaptimi?'}
-          </summary>
-          <p className="mt-2">
-            {ru ? 'Закройте пустую вкладку и попробуйте войти здесь.'
-              : 'Bo‘sh oynani yoping va shu sahifada kirib ko‘ring.'}
-          </p>
+        <div className="mt-2 text-center text-sm text-stone-700">
           <button type="button" className="mt-2 min-h-11 w-full border border-stone-400"
             onClick={() => {
               const sdk = identity.current;
@@ -205,8 +209,11 @@ export function GoogleButton(props: Props) {
           <button type="button" className="min-h-11 underline" onClick={() => setAttempt(n => n + 1)}>
             {ru ? 'Перезагрузить кнопку Google' : 'Google tugmasini qayta yuklash'}
           </button>
-        </details>
+        </div>
       )}
+      {state === 'returning' && <p role="status" className="py-2 text-center text-sm">
+        {ru ? 'Открываем панель…' : 'Admin panel ochilmoqda…'}
+      </p>}
       {(state === 'loading' || state === 'busy') && (
         <p role="status" className="py-2 text-center text-sm text-stone-600">
           {ru ? 'Подключаем Google…' : 'Google bilan bog‘lanilmoqda…'}
