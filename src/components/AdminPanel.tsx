@@ -1,3 +1,4 @@
+import { GoogleButton, GoogleSettings, googleConfig } from './GoogleAdmin';
 import { AdminRecovery } from './AdminRecovery';
 import { PaymentSetup } from './PaymentSetup';
 import { useCallback, useEffect, useState } from 'react';
@@ -142,8 +143,20 @@ export function AdminPanel({
   );
   const [expiresInMs, setExpiresInMs] = useState(0);
   const [remember, setRemember] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
   const [envLogin, setEnvLogin] = useState(false);
+  const [googleId, setGoogleId] = useState<string | null>(location.hostname === 'francolli.vercel.app' ? null : '');
+  const [codeLogin, setCodeLogin] = useState(false);
+  const [freshCode, setFreshCode] = useState(false);
+  const showGoogle = envLogin && !!googleId && !codeLogin;
+  useEffect(() => {
+    if (location.hostname !== 'francolli.vercel.app') return;
+    const ctrl = new AbortController();
+    googleConfig(AbortSignal.any([ctrl.signal, AbortSignal.timeout(7500)]))
+      .then(id => {if (!ctrl.signal.aborted) setGoogleId(id);})
+      .catch(() => {if (!ctrl.signal.aborted) setGoogleId('');});
+    return () => ctrl.abort();
+  }, []);
+  const [signingOut, setSigningOut] = useState(false);
   const [instance, setInstance] = useState('');
   const [suggestion, setSuggestion] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
@@ -199,6 +212,9 @@ export function AdminPanel({
     setActiveTab('orders');
     setStatusBanner(null);
     setRemember(false);
+    setFreshCode(false);
+    setCodeLogin(false);
+    setAuthError(null);
     setAuthMode('login');
     setEditingProduct(null);
     setPhoto(null);
@@ -354,6 +370,7 @@ export function AdminPanel({
         return;
       }
       setSuggestion('');
+      setFreshCode(envLogin);
       setExpiresInMs(data.expiresInMs || 0);
       setToken(data.token);
       setShowPasscode(false);
@@ -581,13 +598,27 @@ export function AdminPanel({
           cancelled: 'Bekor qilindi',
         };
 
-  if (!token && authMode === 'loading') {
+  if (!token && (authMode === 'loading' || (envLogin && googleId === null))) {
     return <p role="status" className="mx-auto max-w-md px-4 py-16 text-center text-sm text-stone-600">
       {lang === 'ru' ? 'Проверяем вход…' : 'Kirish tekshirilmoqda…'}
     </p>;
   }
 
   if (!token) {
+    const rememberOption = envLogin && (
+      <label className="flex min-h-11 cursor-pointer items-start gap-3">
+        <input type="checkbox" name="remember" checked={remember} disabled={authSubmitting}
+          onChange={e => setRemember(e.target.checked)}
+          className="mt-0.5 size-5 shrink-0 accent-[#D9480F]" />
+        <span className="text-sm font-medium leading-6 text-stone-900">
+          {lang === 'ru' ? 'Запомнить меня на 30 дней' : 'Bu qurilmada 30 kun eslab qolish'}
+          <span className="mt-0.5 block text-xs font-normal leading-5 text-stone-600">
+            {lang === 'ru' ? 'Только на личном устройстве. «Выйти» отменит быстрый вход.'
+              : 'Faqat shaxsiy qurilmangizda yoqing. «Chiqish» tezkor kirishni o‘chiradi.'}
+          </span>
+        </span>
+      </label>
+    );
     return (
       <section className="mx-auto max-w-md px-4 py-16">
         <button
@@ -617,6 +648,8 @@ export function AdminPanel({
               <p className="text-xs break-words text-stone-500">
                 {authMode === 'claim'
                   ? (lang === 'ru' ? 'Задайте свой код доступа.' : 'Boshqaruv kodini yarating.')
+                  : showGoogle
+                    ? (lang === 'ru' ? 'Выберите привязанный аккаунт Google.' : 'Ulangan Google hisobingizni tanlang.')
                   : envLogin
                     ? (lang === 'ru' ? 'Используйте пароль ADMIN_PASSCODE из Render.' : 'Render’dagi ADMIN_PASSCODE parolini kiriting.')
                     : (lang === 'ru' ? 'Введите код для управления магазином.' : 'Do‘konni boshqarish uchun admin kodini kiriting.')}
@@ -624,7 +657,14 @@ export function AdminPanel({
             </div>
           </div>
 
-          <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
+          {showGoogle ? <div className="mt-6 space-y-4">
+            <GoogleButton clientId={googleId} lang={lang} remember={remember}
+              onSuccess={session=>{setExpiresInMs(session.expiresInMs);setToken(session.token);}} />
+            {rememberOption}
+            <button type="button" onClick={()=>setCodeLogin(true)} className="min-h-11 w-full text-sm underline">
+              {lang === 'ru' ? 'Войти по коду' : 'Admin kodi bilan kirish'}
+            </button>
+          </div> : <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
             <input type="text" autoComplete="username" name="username" value="admin" readOnly
               aria-hidden="true" tabIndex={-1} className="sr-only" />
             <div>
@@ -645,7 +685,8 @@ export function AdminPanel({
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  autoFocus={!suggestion}
+                  onInput={() => setCodeLogin(true)}
+                  autoFocus={codeLogin && !suggestion}
                   placeholder="••••••••"
                   className="h-11 w-full border border-stone-300 px-3 pr-11 font-mono text-base text-stone-950 outline-none focus:border-stone-950"
                 />
@@ -672,20 +713,7 @@ export function AdminPanel({
               </div>
             </div>
 
-            {envLogin && (
-              <label className="flex min-h-11 cursor-pointer items-start gap-3">
-                <input type="checkbox" name="remember" checked={remember} disabled={authSubmitting}
-                  onChange={e => setRemember(e.target.checked)}
-                  className="mt-0.5 size-5 shrink-0 accent-[#D9480F]" />
-                <span className="text-sm font-medium leading-6 text-stone-900">
-                  {lang === 'ru' ? 'Запомнить меня на 30 дней' : 'Bu qurilmada 30 kun eslab qolish'}
-                  <span className="mt-0.5 block text-xs font-normal leading-5 text-stone-600">
-                    {lang === 'ru' ? 'Только на личном устройстве. «Выйти» отменит быстрый вход.'
-                      : 'Faqat shaxsiy qurilmangizda yoqing. «Chiqish»ni bossangiz, kod yana so‘raladi.'}
-                  </span>
-                </span>
-              </label>
-            )}
+            {rememberOption}
             {suggestion && <AdminRecovery lang={lang} instance={instance} password={suggestion}
               onCancel={() => {setShowPasscode(false); setAuthError(null); setSuggestion('');}} />}
             {authError && (
@@ -721,7 +749,11 @@ export function AdminPanel({
                 {lang === 'ru' ? 'Создать новый пароль для Render' : 'Render uchun yangi parol yaratish'}
               </button>
             )}
-          </form>
+            {googleId && envLogin && !suggestion && <button type="button"
+              onClick={()=>{setAuthError(null); setCodeLogin(false);}} className="min-h-11 w-full text-sm underline">
+              {lang === 'ru' ? 'Войти через Google' : 'Google orqali kirish'}
+            </button>}
+          </form>}
         </div>
       </section>
     );
@@ -1376,6 +1408,8 @@ export function AdminPanel({
         )}
 
         {/* TAB 4: STORE SETTINGS */}
+        {activeTab === 'settings' && envLogin && location.hostname === 'francolli.vercel.app' &&
+          <GoogleSettings token={token} lang={lang} linked={!!googleId} onLinked={setGoogleId} fresh={freshCode} />}
         {activeTab === 'settings' && <PaymentSetup token={token} lang={lang} />}
         {activeTab === 'settings' && (
           <form

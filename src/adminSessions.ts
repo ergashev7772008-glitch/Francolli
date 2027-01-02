@@ -13,7 +13,7 @@ const options = {
 
 // Access tokens stay in memory. Only the session endpoint receives the
 // longer-lived cookie, and it cannot be used as an Authorization header.
-function tokens(key: Buffer, role: 'admin' | 'device', lifetime: number) {
+function tokens(key: Buffer, role: 'admin' | 'device' | 'password', lifetime: number) {
   const sign = (body: string) => crypto.createHmac('sha256', key).update(body).digest('base64url');
   return {
     issue(until: number = Infinity) {
@@ -50,11 +50,20 @@ export function adminSessions(passcode: string, secret: string) {
     ? crypto.createHmac('sha256', secret).update('francolli:admin:v1:' + passcode).digest()
     : crypto.randomBytes(32);
   const access = tokens(accessKey, 'admin', 12 * hour);
+  const password = tokens(accessKey, 'password', 12 * hour);
 
   return {
     issue: access.issue,
+    issuePassword: () => password.issue(),
     verify(header?: string) {
-      return !!header?.startsWith('Bearer ') && !!access.expiry(header.slice(7).trim());
+      if (!header?.startsWith('Bearer ')) return false;
+      const value = header.slice(7).trim();
+      return !!(access.expiry(value) || password.expiry(value));
+    },
+    canLinkGoogle(header?: string) {
+      if (!devices || !header?.startsWith('Bearer ')) return false;
+      const issuedAt = password.expiry(header.slice(7).trim()) - 12 * hour;
+      return issuedAt > Date.now() - 30 * 60_000;
     },
     remember(res: Response, enabled: boolean) {
       if (enabled && devices) {

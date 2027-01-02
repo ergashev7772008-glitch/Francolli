@@ -45,6 +45,17 @@ Render’da `ADMIN_PASSCODE` o‘rnatilgan bo‘lsa, shaxsiy telefonda `/#admin`
 
 Brauzer parolni sayt xotirasiga saqlamaydi. Server 30 kunlik `HttpOnly`, `Secure`, `SameSite=Strict` cookie-faylini faqat `/api/admin/session` uchun beradi. U HTTPS orqali ishlaydi. Vaqtinchalik API tokeni sahifa xotirasida ko‘pi bilan 12 soat turadi. Telefon yo‘qolsa, Render’da `ADMIN_PASSCODE` ni yangilang va xizmatni qayta ishga tushiring. Avvalgi qurilmalardagi kirishlar bekor bo‘ladi.
 
+### Google hisobini bir marta bog‘lash
+
+1. [Google Auth Platform](https://console.cloud.google.com/auth/clients) sahifasida Francolli loyihasini tanlang. Agar Google so‘rasa, ilova nomi va aloqa manzilini kiriting. Ilova External va Testing holatida bo‘lsa, egasining hisobini Audience → Test users bo‘limiga qo‘shing.
+2. Clients → Create client → Web application. Authorized JavaScript origins bo‘limiga `https://francolli.vercel.app` kiriting. Ilova Google Identity Services tugmasidan foydalanadi. Faqat ommaviy Client ID kerak. Client Secret yoki xizmat hisobi kalitini bu maydonga kiritmang.
+3. `https://francolli.vercel.app/#admin` sahifasida admin kodi bilan kiring. Saqlangan qurilma orqali avtomatik kirgan bo‘lsangiz, birinchi ulash uchun «Chiqish»ni bosing va kod bilan kiring. 30 daqiqa ichida «Do‘kon sozlamalari» → «Google orqali kirish» bo‘limiga Client ID ni kiriting va «Hisobni tanlash» orqali do‘kon egasining hisobini tasdiqlang.
+4. Keyingi kirishlarda shu Google hisobini tanlang. Admin kodi zaxira kirish usuli bo‘lib qoladi. «Chiqish» qurilma sessiyasini yopadi, hisob bog‘lanishini saqlaydi.
+
+Render bir martalik so‘rovni brauzerga bog‘laydi. Vercel Google imzosini, ilova identifikatorini, amal qilish vaqtini, tasdiqlangan hisobni va so‘rov mosligini tekshiradi. Firestore ichidagi `francolliAdmin/google` hujjatida faqat Client ID, hisobning Google identifikatori va ulanish vaqti saqlanadi. Ushbu hujjatga mijozlar to‘g‘ridan-to‘g‘ri kira olmasligi kerak. Standart production qoidalarini saqlang.
+
+Google hisobiga kirishni yo‘qotsangiz, Firebase Console ichida faqat `francolliAdmin/google` hujjatini o‘chiring va Render’da `ADMIN_PASSCODE` ni yangilab qayta ishga tushiring. So‘ng yangi hisobni ulang. Faqat kodni almashtirish Google hisobini uzmaydi.
+
 ### HUMO cheki va @infopul_bot
 
 1. Render → francolli → Environment bo‘limida uzun noyob `ADMIN_PASSCODE` o‘rnating. Saytda birinchi tashrifchi yaratgan parol to‘lov sozlamalarini boshqara olmaydi.

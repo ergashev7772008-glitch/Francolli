@@ -1,3 +1,4 @@
+import { registerGoogleLogin } from './src/googleLogin.ts';
 import { adminSessions } from './src/adminSessions.ts';
 import { quote } from './payments/quote.ts';
 import crypto from 'node:crypto';
@@ -538,6 +539,7 @@ async function startServer() {
       instance,
       mode: getAuthMode(),
       authenticated: sessions.verify(req.headers.authorization),
+      canLinkGoogle: sessions.canLinkGoogle(req.headers.authorization),
     });
   });
 
@@ -559,6 +561,8 @@ async function startServer() {
     sessions.remember(res, false);
     res.status(204).end();
   });
+
+  registerGoogleLogin(app, sessions, getAuthMode);
 
   app.post('/api/admin/claim', (req, res) => {
     if (getAuthMode() !== 'claim') {
@@ -615,7 +619,7 @@ async function startServer() {
 
     loginFailures.delete(ip);
     sessions.remember(res, req.body?.remember === true && getAuthMode() === 'env');
-    const session = sessions.issue();
+    const session = sessions.issuePassword();
     res.json({ ok: true, ...session });
   });
 
