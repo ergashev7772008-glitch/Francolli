@@ -47,7 +47,7 @@ service cloud.firestore {
         data.address.size() <= 180 &&
         (!('deliveryLat' in data) || (data.deliveryLat is number && data.deliveryLat >= -90 && data.deliveryLat <= 90)) &&
         (!('deliveryLng' in data) || (data.deliveryLng is number && data.deliveryLng >= -180 && data.deliveryLng <= 180)) &&
-        data.paymentMethod in ['cash', 'payme', 'click', 'card'] &&
+        data.paymentMethod == 'cash' &&
         (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
         data.subtotal is number &&
         data.subtotal >= 0 &&

@@ -107,7 +107,7 @@ export type OrderStatus =
   | 'delivered'
   | 'cancelled';
 
-export type PaymentMethod = 'cash' | 'payme' | 'click' | 'card';
+export type PaymentMethod = 'cash' | 'card';
 
 export interface OrderItemRecord {
   id?: string;

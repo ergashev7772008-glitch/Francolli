@@ -178,6 +178,8 @@ test('Business owner scope, customer binding, both arrival orders, single paymen
     await customerMessage(db,token,image,async()=>({rrn,amount:order==='mismatch'?1:275000,last4:'1234'}));
     if (order !== 'bank-first') {
       assert.notEqual((await track(db,id,ticket.key))?.state,'paid');
+      assert.equal((await transfer(db,id).get()).get('order.status'),'pending');
+      assert.equal(await ship(db,id,'shipping'),null);
       await bankMessage(db,token,{...msg,forward_origin:{}});
       await bankMessage(db,token,{...msg,business_connection_id:'untrusted'});
       assert.notEqual((await track(db,id,ticket.key))?.state,'paid');
@@ -190,6 +192,7 @@ test('Business owner scope, customer binding, both arrival orders, single paymen
       continue;
     }
     assert.equal(result?.state,'paid');
+    assert.equal((await transfer(db,id).get()).get('order.status'),'confirmed');
     assert.ok(!(await waitingOrders(db)).some(d=>d.orderNumber===id));
     assert.equal((await paidOrders(db)).filter(o=>o.orderNumber===id).length,1);
     assert.equal(await ship(db,id,'delivered'),null);
