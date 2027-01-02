@@ -16,7 +16,7 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
   };
   if (req.method !== 'POST') return reply(405, { error: 'method' });
   const token = process.env.INFOPUL_BOT_TOKEN?.trim() || '';
-  const last4 = process.env.HUMO_LAST4?.trim() || '';
+  const configuredCard = process.env.HUMO_LAST4?.trim() || '';
   const webhook = new URL(req.url || '/', site).searchParams.get('telegram') === '1';
   if (process.env.VERCEL_ENV !== 'production' || req.headers.host !== new URL(site).host)
     return reply(403, { error: 'production' });
@@ -44,12 +44,13 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
         return result ? reply(200, result) : reply(404, {error:'missing'});
       }
       const owner = (await ownerDoc(adminDb).get()).data();
+      const last4 = configuredCard || owner?.cardLast4 || '';
       const available = ready(owner, token, last4);
       if (action === 'available') return reply(200, {available});
       if (!available) return reply(503, {error:'setup'});
       const [catalog, admin] = await Promise.all(['store','admin/status'].map(path =>
         fetch('https://francolli.onrender.com/api/' + path, {
-          cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000),
+          cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(25000),
         })));
       if (!catalog.ok || !admin.ok || (await admin.json()).mode !== 'env')
         return reply(503, {error:'setup'});
@@ -77,12 +78,29 @@ export default async function handler(req: IncomingMessage & {body?: any}, res: 
         const order = await ship(adminDb, req.body.orderNumber, req.body.status);
         return order ? reply(200, {order}) : reply(409, {error: 'state'});
       }
+      case 'saveCard': {
+        const suffix = req.body.last4;
+        if (configuredCard) return reply(409, {error: 'card_env'});
+        if (typeof suffix !== 'string' || (suffix !== '' && !/^\d{4}$/.test(suffix)))
+          return reply(400, {error: 'card_digits'});
+        const ref = ownerDoc(adminDb);
+        const saved = await adminDb.runTransaction(async tx => {
+          const owner = (await tx.get(ref)).data();
+          if (savedState(owner, token) !== 'linked') return false;
+          tx.update(ref, {cardLast4: suffix});
+          return true;
+        });
+        return saved ? reply(200, {ok:true}) : reply(409, {error:'setup'});
+      }
       case 'probe': // Old tabs can still request this. Never send a message.
       case 'status': {
         const owner = (await ownerDoc(adminDb).get()).data();
         const state = savedState(owner, token);
         if (state !== 'linked') return reply(200, {state});
+        const last4 = configuredCard || owner?.cardLast4 || '';
         const snapshot = {
+          cardLocked: Boolean(configuredCard),
+          last4: typeof last4 === 'string' && /^\d{4}$/.test(last4) ? last4 : '',
           state, business: !!owner?.business, creditFormat: owner?.creditFormat || null,
           seen: !!owner?.business && owner.seenBusiness === owner.business,
           available: ready(owner, token, last4),

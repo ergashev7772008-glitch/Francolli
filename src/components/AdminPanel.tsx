@@ -254,6 +254,12 @@ export function AdminPanel({
     return () => { controller.abort(); channel?.close(); };
   }, [clearPanel, authMode]);
 
+  const restoreSettings = useCallback(() => {
+    clearPanel();
+    setActiveTab('settings');
+    setAuthMode('loading');
+  }, [clearPanel]);
+
   // A tab left open overnight should also use the remembered device.
   useEffect(() => {
     if (!token || !expiresInMs) return;
@@ -1418,7 +1424,7 @@ export function AdminPanel({
         {/* TAB 4: STORE SETTINGS */}
         {activeTab === 'settings' && envLogin && location.hostname === 'francolli.vercel.app' &&
           <GoogleSettings token={token} lang={lang} linked={!!googleId} onLinked={setGoogleId} fresh={freshCode} />}
-        {activeTab === 'settings' && <PaymentSetup token={token} lang={lang} />}
+        {activeTab === 'settings' && <PaymentSetup token={token} lang={lang} onSessionExpired={restoreSettings} />}
         {activeTab === 'settings' && (
           <form
             onSubmit={handleSaveSettings}

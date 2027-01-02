@@ -34,9 +34,9 @@ test('only authenticated admins can read the saved Telegram state during API fai
     if (!result) throw new Error('private failure');
     return Response.json({ok: true, result});
   };
-  async function send(action: string, savedOnly = false, authorization = 'Bearer admin') {
+  async function send(action: string, savedOnly = false, authorization = 'Bearer admin', last4?: unknown) {
     const req = {headers:{host:new URL(site).host,origin:site,authorization,'content-type':'application/json'},
-      method:'POST',url:'/api/payments',body:{action,savedOnly}} as unknown as IncomingMessage;
+      method:'POST',url:'/api/payments',body:{action,savedOnly,last4}} as unknown as IncomingMessage;
     let body;
     const res = {setHeader(){},end(data:string){body=JSON.parse(data);}} as unknown as ServerResponse;
     await handler(req,res);
@@ -45,7 +45,7 @@ test('only authenticated admins can read the saved Telegram state during API fai
   for (const action of ['status','probe']) {
     assert.deepEqual(await send(action,true,'Bearer expired'), {code:403, body:{error:'auth'}});
   }
-  const snapshot = {state:'linked',business:true,seen:true,creditFormat:null,available:false};
+  const snapshot = {cardLocked:false,last4:'',state:'linked',business:true,seen:true,creditFormat:null,available:false};
   assert.deepEqual(await send('status',true), {code:200,body:snapshot});
   assert.deepEqual(await send('probe'), {code:200,body:snapshot});
   assert.equal(telegramCalls,0);
@@ -56,4 +56,24 @@ test('only authenticated admins can read the saved Telegram state during API fai
   assert.deepEqual(await send('status'), {code:200,body:snapshot});
   assert.equal(telegramCalls,3);
   assert.deepEqual(await send('available', true, ''), {code:200,body:{available:false}});
+  const save = (last4: unknown, auth='Bearer admin') => send('saveCard', false, auth, last4);
+  assert.equal((await save('0123','')).code,403);
+  assert.equal((await save('0123','Bearer expired')).code,403);
+  for (const bad of [null,1234,'1','01234','x234','1234567890123456'])
+    assert.equal((await save(bad)).code,400);
+  assert.equal((await save('0123')).code,200);
+  assert.deepEqual(await send('status',true), {code:200,body:{...snapshot,last4:'0123',available:true}});
+  assert.deepEqual(await send('available',true,''), {code:200,body:{available:true}});
+  await ownerDoc(db).update({seenBusiness:null});
+  assert.deepEqual(await send('available',true,''), {code:200,body:{available:false}});
+  assert.equal((await send('create',false,'')).code,503);
+  await ownerDoc(db).update({seenBusiness:'private'});
+  process.env.HUMO_LAST4='7890';
+  assert.equal((await save('1234')).code,409);
+  assert.deepEqual(await send('status',true), {code:200,body:{...snapshot,last4:'7890',available:true,cardLocked:true}});
+  delete process.env.HUMO_LAST4;
+  assert.equal((await save('')).code,200);
+  assert.deepEqual(await send('available',true,''), {code:200,body:{available:false}});
+  await ownerDoc(db).update({connected:digest('old')});
+  assert.equal((await save('4321')).code,409);
 });

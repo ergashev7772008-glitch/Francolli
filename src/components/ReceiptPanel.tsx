@@ -1,3 +1,4 @@
+import {adminRequest} from '../adminRequest';
 import {useEffect, useState} from 'react';
 import type { Lang } from '../i18n/translations';
 import {formatUZS} from '../utils/format';
@@ -21,10 +22,9 @@ export function restoreTicket(): Ticket | null {
 }
 
 export async function requestPayment(body: object) {
-  const res = await fetch('/api/payments', {
+  const res = await adminRequest('/api/payments', {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body),
-    signal: AbortSignal.timeout(20000),
-  });
+  }, 35000);
   if (!res.ok) throw new Error('payment');
   return res.json();
 }

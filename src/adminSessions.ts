@@ -46,9 +46,13 @@ export function adminSessions(passcode: string, secret: string) {
   // operator-configured passcode and optional secret, never a public default.
   const deviceKey = passcode ? crypto.scryptSync(passcode, 'francolli:device:v1:' + secret, 32) : null;
   const devices = deviceKey && tokens(deviceKey, 'device', rememberFor);
+  // A new Render instance must verify an unexpired login issued by the previous one.
+  // Keep the signing keys for access and remembered devices distinct.
   const accessKey = secret
     ? crypto.createHmac('sha256', secret).update('francolli:admin:v1:' + passcode).digest()
-    : crypto.randomBytes(32);
+    : deviceKey
+      ? crypto.createHmac('sha256', deviceKey).update('francolli:admin:access:v1').digest()
+      : crypto.randomBytes(32);
   const access = tokens(accessKey, 'admin', 12 * hour);
   const password = tokens(accessKey, 'password', 12 * hour);
 
