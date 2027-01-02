@@ -1,3 +1,4 @@
+import { adminRequest } from '../adminRequest';
 import { useEffect, useRef, useState } from 'react';
 import type { Lang } from '../i18n/translations';
 import { CheckCircle2 } from 'lucide-react';
@@ -7,8 +8,12 @@ type Identity = {
     client_id: string;
     nonce: string;
     auto_select: boolean;
+    ux_mode: 'popup';
+    itp_support: boolean;
     callback: (result: { credential: string }) => void;
   }): void;
+  prompt(notify: (moment: {isNotDisplayed(): boolean; isSkippedMoment(): boolean}) => void): void;
+  cancel(): void;
   renderButton(element: HTMLElement, options: Record<string, unknown>): void;
 };
 type Login = { token: string; expiresInMs: number };
@@ -51,7 +56,7 @@ function googleIdentity() {
 }
 
 export async function googleConfig(signal: AbortSignal): Promise<string> {
-  const r = await fetch('/api/admin-google', { cache: 'no-store', signal });
+  const r = await adminRequest('/api/admin-google', { signal }, 15000);
   if (!r.ok) throw new Error();
   const data = await r.json();
   if (typeof data.clientId !== 'string') throw new Error();
@@ -80,6 +85,8 @@ export function GoogleButton(props: Props) {
   const ru = lang === 'ru';
   const current = useRef(props);
   current.current = props;
+  const identity = useRef<Identity | null>(null);
+  const [promptFailed, setPromptFailed] = useState(false);
   const target = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState('loading');
@@ -88,10 +95,8 @@ export function GoogleButton(props: Props) {
     let active = true;
     let used = false;
     const submit = async (body: object) => {
-      const r = await fetch('/api/admin/google', {
+      const r = await adminRequest('/api/admin/google', {
         method: 'POST',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(35000),
         headers: {
           'Content-Type': 'application/json',
           'X-Francolli-Session': '1',
@@ -106,10 +111,11 @@ export function GoogleButton(props: Props) {
     function failure(error: unknown) {
       if (active)
         setState(
-          error instanceof Error && Object.hasOwn(messages, error.message) ? error.message : 'offline',
+          error instanceof Error && Object.prototype.hasOwnProperty.call(messages, error.message) ? error.message : 'offline',
         );
     }
     setState('loading');
+    setPromptFailed(false);
     Promise.all([googleIdentity(), submit({ action: 'challenge' })])
       .then(([sdk, { nonce }]) => {
         if (!active) return;
@@ -118,9 +124,13 @@ export function GoogleButton(props: Props) {
           client_id: clientId,
           nonce,
           auto_select: false,
-          callback: async ({ credential }) => {
+          ux_mode: 'popup',
+          itp_support: true,
+          callback: async (response) => {
             if (used || !active) return;
             used = true;
+            const credential = response?.credential;
+            if (!credential) return failure(new Error('invalid'));
             setState('busy');
             try {
               const result = await submit({
@@ -136,6 +146,7 @@ export function GoogleButton(props: Props) {
             }
           },
         });
+        identity.current = sdk;
         sdk.renderButton(node, {
           type: 'standard',
           theme: 'outline',
@@ -150,6 +161,8 @@ export function GoogleButton(props: Props) {
       .catch(failure);
     return () => {
       active = false;
+      identity.current?.cancel?.();
+      identity.current = null;
       node.replaceChildren();
     };
   }, [clientId, adminToken, attempt, ru]);
@@ -160,6 +173,40 @@ export function GoogleButton(props: Props) {
         ref={target}
         className={state === 'ready' ? 'flex justify-center' : 'invisible h-0 overflow-hidden'}
       />
+      {state === 'ready' && !adminToken && (
+        <details className="mt-3 text-center text-sm text-stone-700">
+          <summary className="cursor-pointer underline">
+            {ru ? 'Окно Google не отвечает?' : 'Google oynasi ochilmayaptimi?'}
+          </summary>
+          <p className="mt-2">
+            {ru ? 'Закройте пустую вкладку и попробуйте войти здесь.'
+              : 'Bo‘sh oynani yoping va shu sahifada kirib ko‘ring.'}
+          </p>
+          <button type="button" className="mt-2 min-h-11 w-full border border-stone-400"
+            onClick={() => {
+              const sdk = identity.current;
+              if (!sdk) return;
+              setPromptFailed(false);
+              try {
+                // Google One Tap uses the ITP flow on Safari. Both entry points
+                // share the same single-use challenge and credential verifier.
+                sdk.prompt(moment => {
+                  if (identity.current === sdk && (moment.isNotDisplayed() || moment.isSkippedMoment()))
+                    setPromptFailed(true);
+                });
+              } catch { setPromptFailed(true); }
+            }}>
+            {ru ? 'Войти через Google здесь' : 'Shu sahifada Google orqali kirish'}
+          </button>
+          {promptFailed && <p role="status" className="mt-2">
+            {ru ? 'Google недоступен. Повторите попытку или войдите по коду.'
+              : 'Google oynasi ochilmadi. Qayta urining yoki admin kodi bilan kiring.'}
+          </p>}
+          <button type="button" className="min-h-11 underline" onClick={() => setAttempt(n => n + 1)}>
+            {ru ? 'Перезагрузить кнопку Google' : 'Google tugmasini qayta yuklash'}
+          </button>
+        </details>
+      )}
       {(state === 'loading' || state === 'busy') && (
         <p role="status" className="py-2 text-center text-sm text-stone-600">
           {ru ? 'Подключаем Google…' : 'Google bilan bog‘lanilmoqda…'}
